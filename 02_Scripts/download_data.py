@@ -7,7 +7,8 @@ def download_kaggle_dataset():
     api.authenticate()
 
     # Define the dataset to download and the path to save it
-    dataset_name = "saife245/football-match-prediction"
+    dataset_name = "saife245/english-premier-league"
+    # dataset_name = "hugomathien/soccer"
     download_path = os.path.abspath("/app/data/raw")
     
     # Download the entire dataset and unzip it to the chosen folder
