@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: postgresdb_container
+    env_file:
+      - ./01_DataBase/.env.db
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    restart: always
+    healthcheck:
+      test: ps_isready -U $$POSTGRES_USER
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - ./01_DataBase/001_create_tables.sql:/docker-entrypoint-initdb.d/001_create_tables.sql
+      - ./01_DataBase/002_seed_data.sql:/docker-entrypoint-initdb.d/002_seed_data.sql
+      - db_data:/var/lib/postgresql
+
+volumes:
+  db_data:
