@@ -24,6 +24,7 @@ services:
         condition: service_healthy
     volumes:
      - ./data:/app/data
+    command: sh -c "python download_data.py && python ingest_data.py"
 
 volumes:
   db_data:
