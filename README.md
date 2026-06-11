@@ -49,12 +49,16 @@ TFM-IA-DATA/
     └── raw/                      # Datos crudos descargados de Kaggle
         ├── Dataset-Explanation.txt   # Diccionario de columnas (football-data.co.uk)
         ├── File_description.txt
-        └── Datasets/
-            ├── 2000-01.csv ... 2021-2022.csv   # 22 temporadas EPL
-            ├── EPLStandings.csv                # Clasificaciones históricas (2000–2016)
-            ├── final_dataset.csv               # Dataset preprocesado (NO ingerido)
-            └── test_set.csv                    # Conjunto de test (NO ingerido)
+        └── Datasets/                 # Cada subcarpeta = un tema/fuente distinto
+            └── premier_league/       # Datos de la English Premier League
+                ├── 2000-01.csv ... 2021-2022.csv   # 22 temporadas EPL
+                ├── EPLStandings.csv                # Clasificaciones históricas (2000–2016)
+                ├── final_dataset.csv               # Dataset preprocesado (NO ingerido)
+                └── test_set.csv                    # Conjunto de test (NO ingerido)
 ```
+
+> Los datasets se organizan por tema en subcarpetas de `Datasets/` (p. ej. `premier_league/`).
+> Para añadir datos de otra temática, crea una subcarpeta nueva al mismo nivel y así no se mezclan.
 
 ---
 
@@ -83,7 +87,7 @@ Cargada desde `EPLStandings.csv`.
 
 ---
 
-## 📥 Datasets descargados (en `data/raw/Datasets/`)
+## 📥 Datasets descargados (en `data/raw/Datasets/premier_league/`)
 
 **Fuente:** Kaggle — [`saife245/english-premier-league`](https://www.kaggle.com/datasets/saife245/english-premier-league)
 (datos originales de football-data.co.uk).

@@ -13,11 +13,12 @@ def ingest_pipeline():
     port = os.getenv("POSTGRES_PORT", "5432")
 
     engine = create_engine(f"postgresql://{user}:{password}@{host}:{port}/{db_name}")
-    raw_data_path = "/app/data/raw/Datasets"
+    raw_data_path = "/app/data/raw/Datasets/premier_league"
     
     # 1. PROCESS SEASON DATA
-    # Find all CSV files for seasons data in the raw data directory
-    season_files = glob.glob(os.path.join(raw_data_path, "20*.csv"))
+    # Find all CSV files for seasons data under the theme directory (recursive,
+    # so it works whether the CSVs sit directly in the folder or in a subfolder).
+    season_files = glob.glob(os.path.join(raw_data_path, "**", "20*.csv"), recursive=True)
 
     # Ingest each CSV file into the database
     for file in season_files:
@@ -62,7 +63,8 @@ def ingest_pipeline():
             print(f"Warning in {filename}: Some matches may already exist. Duplication is ignored.")
 
     # 2. PROCESS HISTORICAL STANDINGS DATA
-    standings_path = os.path.join(raw_data_path, "EPLStandings.csv")
+    standings_matches = glob.glob(os.path.join(raw_data_path, "**", "EPLStandings.csv"), recursive=True)
+    standings_path = standings_matches[0] if standings_matches else os.path.join(raw_data_path, "EPLStandings.csv")
     standings_filename = os.path.basename(standings_path)
     if os.path.exists(standings_path):
         print(f"Ingesting historical standings data: {standings_filename}")

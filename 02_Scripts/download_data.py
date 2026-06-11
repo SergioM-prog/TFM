@@ -9,7 +9,8 @@ def download_kaggle_dataset():
     # Define the dataset to download and the path to save it
     dataset_name = "saife245/english-premier-league"
     # dataset_name = "hugomathien/soccer"
-    download_path = os.path.abspath("/app/data/raw")
+    # Descargar dentro de la carpeta del tema para no mezclar con otros datasets
+    download_path = os.path.abspath("/app/data/raw/Datasets/premier_league")
     
     # Download the entire dataset and unzip it to the chosen folder
     print(f"Downloading dataset '{dataset_name}' to '{download_path}'...")
