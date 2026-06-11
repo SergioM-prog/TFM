@@ -1,0 +1,39 @@
+﻿Nombre;Explicación
+puntuacion_crediticia_min;El límite inferior de la puntuación crediticia del prestatario al momento de originar el préstamo.
+puntuacion_crediticia_max;El límite superior de la puntuación crediticia del prestatario al momento de originar el préstamo.
+importe_solicitado;El importe del préstamo que ha solicitado el prestatario.
+importe_financiado;El importe total que finalmente ha sido comprometido/financiado para ese préstamo.
+ratio_prestamo_ingresos;Relación entre el importe solicitado y los ingresos anuales del prestatario. 
+tipo_interes;Tipo de interés aplicable al préstamo.
+plazo_prestamo;Número de pagos del préstamo en meses.
+antiguedad_laboral;Antigüedad en el empleo en años.
+ingresos_anuales;Los ingresos anuales declarados por el prestatario.
+finalidad_prestamo;La categoría proporcionada por el prestatario sobre para qué va a usar el préstamo.
+estado_prestamo;El estado actual del préstamo.
+cuota_mensual;El pago mensual que debe realizar el prestatario.
+estado_verificacion_ingresos;Indica si los ingresos declarados por el prestatario han sido verificados.
+fecha_emision;El mes y año en el que se financió el préstamo.
+plan_pagos_activo;Indica si existe un plan de pagos activo para el préstamo.
+impago_ultimos_2_anios;Número de incidencias de retrasos de más de 30 días en los últimos 2 años.
+fecha_primera_linea_credito;El mes en el que se abrió la primera línea de crédito reportada del prestatario.
+consultas_credito_ultimos_6_meses;Número de consultas de crédito realizadas en los últimos 6 meses.
+lineas_credito_abiertas;Número de líneas de crédito abiertas actualmente en el expediente del prestatario.
+registros_publicos_negativos;Número de registros públicos negativos.
+saldo_credito_revolving;Saldo total pendiente de crédito revolving.
+porcentaje_uso_credito_revolving;Tasa de utilización de líneas revolving frente al total de crédito disponible.
+total_lineas_credito;Número total de líneas de crédito (abiertas y cerradas) en el historial.
+capital_pendiente;El importe del capital principal que aún queda por pagar.
+total_pagado;Pagos totales recibidos hasta la fecha por el importe financiado.
+capital_pagado;El capital principal recibido/pagado hasta la fecha.
+intereses_pagados;Intereses recibidos/pagados hasta la fecha.
+fecha_ultimo_pago;La fecha en la que se recibió el último pago.
+importe_ultimo_pago;El importe del último pago recibido.
+fecha_proximo_pago;La fecha del próximo pago programado.
+tipo_solicitud;Indica si la solicitud del préstamo es individual o conjunta con un co-prestatario.
+grado_riesgo;Clasificación del préstamo asignada por la plataforma que indica el nivel de riesgo crediticio aproximado.
+tipo_vivienda;Situación de la vivienda del prestatario.
+puntuacion_crediticia_media;Media aritmética entre la puntuación crediticia mínima y máxima del prestatario.
+cuentas_hipotecarias;Número de cuentas o préstamos hipotecarios asociados al cliente.
+bancarrotas_publicas;Número de declaraciones de quiebra/bancarrota en registros públicos.
+importe_no_financiado;Diferencia entre el importe solicitado y el importe finalmente financiado. Indica la parte del préstamo que no fue cubierta.
+ratio_financiacion;Proporción entre el importe financiado y el importe solicitado.

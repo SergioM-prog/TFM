@@ -1,1 +1,9 @@
 .env
+
+# Artefactos de Python
+__pycache__/
+*.pyc
+
+# Dataset grande de impago (~1.1 GB): supera el límite de 100 MB de GitHub.
+# Se carga desde disco local; compartir el fichero por otra vía (Drive, etc.).
+data/raw/Datasets/impago_credito/df_completo_cr.csv

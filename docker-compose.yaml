@@ -24,7 +24,7 @@ services:
         condition: service_healthy
     volumes:
      - ./data:/app/data
-    command: python ingest_data.py
+    command: sh -c "python ingest_data.py && python ingest_credit_data.py"
 
   # Descarga de datos desde Kaggle. Paso MANUAL/OPCIONAL: no se ejecuta con
   # `docker compose up` porque los CSV ya están versionados en el repo.

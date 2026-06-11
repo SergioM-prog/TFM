@@ -45,3 +45,63 @@ CREATE TABLE IF NOT EXISTS raw_football_data.raw_standings (
     "2009" INT, "2010" INT, "2011" INT, "2012" INT,
     "2013" INT, "2014" INT, "2015" INT, "2016" INT
 );
+
+
+-- ============================================================================
+-- Credit default theme (impago_credito / df_completo_cr.csv)
+-- Raw layer: all columns stored as TEXT (data has %, units like "36 meses",
+-- dd/mm/yyyy dates and empty fields). Typing/cleaning belongs to a later layer.
+-- ============================================================================
+CREATE SCHEMA IF NOT EXISTS raw_credit_data;
+
+CREATE TABLE IF NOT EXISTS raw_credit_data.raw_loans (
+    puntuacion_crediticia_min              TEXT,
+    puntuacion_crediticia_max              TEXT,
+    importe_solicitado                     TEXT,
+    importe_financiado                     TEXT,
+    ratio_prestamo_ingresos                TEXT,
+    tipo_interes                           TEXT,
+    plazo_prestamo                         TEXT,
+    antiguedad_laboral                     TEXT,
+    ingresos_anuales                       TEXT,
+    finalidad_prestamo                     TEXT,
+    estado_prestamo                        TEXT,
+    cuota_mensual                          TEXT,
+    estado_verificacion_ingresos           TEXT,
+    fecha_emision                          TEXT,
+    plan_pagos_activo                      TEXT,
+    impago_ultimos_2_anios                 TEXT,
+    fecha_primera_linea_credito            TEXT,
+    consultas_credito_ultimos_6_meses      TEXT,
+    lineas_credito_abiertas                TEXT,
+    registros_publicos_negativos           TEXT,
+    saldo_credito_revolving                TEXT,
+    porcentaje_uso_credito_revolving       TEXT,
+    total_lineas_credito                   TEXT,
+    capital_pendiente                      TEXT,
+    total_pagado                           TEXT,
+    capital_pagado                         TEXT,
+    intereses_pagados                      TEXT,
+    fecha_ultimo_pago                      TEXT,
+    importe_ultimo_pago                    TEXT,
+    fecha_proximo_pago                     TEXT,
+    tipo_solicitud                         TEXT,
+    cuentas_hipotecarias                   TEXT,
+    bancarrotas_publicas                   TEXT,
+    grado_riesgo                           TEXT,
+    tipo_vivienda                          TEXT,
+    puntuacion_crediticia_media            TEXT,
+    importe_no_financiado                  TEXT,
+    ratio_financiacion                     TEXT
+);
+
+
+-- ============================================================================
+-- Metadata: data dictionaries (one row per variable)
+-- ============================================================================
+CREATE SCHEMA IF NOT EXISTS metadatos;
+
+CREATE TABLE IF NOT EXISTS metadatos.diccionario_impago_credito (
+    nombre       VARCHAR(100),
+    explicacion  TEXT
+);
