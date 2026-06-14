@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: stg_credit__loans
+    description: "Préstamos tipados y limpios 1:1 desde raw_loans. Una fila por préstamo."
+    columns:
+      - name: loan_id
+        description: "Clave única del préstamo (identity de la tabla raw)."
+        tests:
+          - unique
+          - not_null
+      - name: tipo_interes
+        description: "Tipo de interés como ratio [0,1]."
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 1
+              inclusive: true
+      - name: plazo_prestamo_meses
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              inclusive: false
+      - name: importe_solicitado
+        tests:
+          - not_null

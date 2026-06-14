@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS raw_football_data.raw_standings (
 CREATE SCHEMA IF NOT EXISTS raw_credit_data;
 
 CREATE TABLE IF NOT EXISTS raw_credit_data.raw_loans (
+    loan_id                                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     puntuacion_crediticia_min              TEXT,
     puntuacion_crediticia_max              TEXT,
     importe_solicitado                     TEXT,

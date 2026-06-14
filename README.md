@@ -14,6 +14,7 @@ dataset/tema, organizados de forma aislada (p. ej. *Premier League* e *impago de
 | Esquema BD crédito (`raw_credit_data` + `metadatos`) | ✅ Definido | `raw_loans` (datos) y `diccionario_impago_credito` (diccionario) |
 | Ingesta fútbol a PostgreSQL | ✅ Implementada | `02_Scripts/ingest_data.py` |
 | Ingesta crédito a PostgreSQL | ✅ Implementada | `02_Scripts/ingest_credit_data.py` (vía `COPY`) |
+| Transformación crédito (dbt) | ✅ Implementada | Capas staging_credit + marts_credit (03_dbt) |
 | Descarga Kaggle (solo fútbol) | ✅ Implementada (opcional) | `02_Scripts/download_data.py` |
 | Orquestación Docker | ✅ Implementada | `docker-compose.yaml` (servicios `db` + `data_pipeline`) |
 | Datasets en local | ✅ Presentes | EPL (en git) + impago de crédito (1,1 GB, **gitignored**) |
@@ -46,6 +47,23 @@ TFM-IA-DATA/
 │   ├── ingest_credit_data.py    # Ingesta del tema crédito (impago_credito) vía COPY
 │   └── how_to_ingest_data/
 │       └── football-match-prediction.ipynb   # Notebook de referencia (modelado)
+│
+├── 03_dbt/                      # Proyecto dbt (transformación — dbt-postgres)
+│   ├── Dockerfile               # Imagen dbt-postgres
+│   ├── dbt_project.yml          # Nombre de proyecto, rutas de modelos y configuración de capas
+│   ├── profiles.yml             # Conexión a PostgreSQL (lee variables de entorno)
+│   ├── packages.yml             # Dependencias dbt (dbt-utils)
+│   ├── macros/                  # Macros reutilizables
+│   └── models/
+│       ├── staging/             # Esquema destino: staging_credit (vistas)
+│       │   └── stg_credit__loans.sql        # Tipado 1:1 de raw_loans
+│       ├── intermediate/        # Esquema destino: staging_credit (vistas)
+│       │   └── int_credit__loans_enriched.sql  # Añade es_impago, anio/mes_emision
+│       └── marts/               # Esquema destino: marts_credit (tablas)
+│           ├── fct_loans.sql                   # Detalle por préstamo (~3,37 M filas)
+│           ├── agg_perfil_numericas.sql         # Perfilado estadístico (una fila por variable)
+│           ├── agg_distribucion_numericas.sql   # Histogramas en formato largo
+│           └── agg_distribucion_categoricas.sql # Distribución categórica + tasa de impago
 │
 └── data/                        # Datos (montado como volumen en el pipeline)
     └── raw/
@@ -110,6 +128,46 @@ Diccionario de datos: una fila por variable (`nombre`, `explicacion`). Cargada d
 
 ---
 
+## 🧮 Capa de transformación (dbt)
+
+El proyecto dbt vive en `03_dbt/` y transforma los datos crudos del tema crédito en capas limpias
+listas para análisis y modelado. Usa el perfil `dbt-postgres` y se conecta a la misma BD que el
+pipeline de ingesta.
+
+### Esquemas destino
+
+| Esquema | Tipo de objeto | Descripción |
+|---|---|---|
+| `staging_credit` | Vistas | Tipado 1:1 del raw y derivaciones intermedias |
+| `marts_credit` | Tablas | Agregados y tabla de hechos para análisis y dashboard |
+
+### Modelos
+
+| Modelo | Capa | Para qué sirve |
+|---|---|---|
+| `stg_credit__loans` | staging | Tipado limpio de `raw_loans`: quita `%`, parsea `"36 meses"` / `"10+ años"`, convierte fechas `dd/mm/aaaa`, `n`/`y` → boolean, vacíos → NULL. |
+| `int_credit__loans_enriched` | intermediate | Añade la variable objetivo `es_impago` (derivada de `estado_prestamo`) y las columnas `anio_emision` / `mes_emision`. |
+| `fct_loans` | marts | Tabla de hechos: una fila por préstamo (~3,37 M). Feature table del modelo ML y base del dashboard. |
+| `agg_perfil_numericas` | marts | Perfilado estadístico: una fila por variable numérica (media, std, percentiles…). |
+| `agg_distribucion_numericas` | marts | Histogramas en formato largo: una fila por variable + bucket de frecuencia. |
+| `agg_distribucion_categoricas` | marts | Distribución de variables categóricas: conteo, porcentaje y tasa de impago por categoría. |
+
+### Variable objetivo `es_impago`
+
+`es_impago` se deriva del campo `estado_prestamo` de la capa raw. El mapeo actual es
+**provisional** y debe confirmarse contra los valores reales de `estado_prestamo` una vez cargada
+la BD, para asegurar que todos los estados de impago quedan correctamente etiquetados.
+
+### Desarrollo iterativo con muestra
+
+Para iterar en local sin esperar a procesar los ~3,37 M de filas completos:
+
+```bash
+docker compose run --rm --no-deps dbt dbt build --vars '{dev_limit: 50000}'
+```
+
+---
+
 ## 📥 Datasets descargados (en `data/raw/Datasets/premier_league/`)
 
 **Fuente:** Kaggle — [`saife245/english-premier-league`](https://www.kaggle.com/datasets/saife245/english-premier-league)
@@ -147,9 +205,19 @@ Diccionario de datos: una fila por variable (`nombre`, `explicacion`). Cargada d
      `ExplicacionVariables.csv` → `diccionario_impago_credito`, vía `COPY` (hace `TRUNCATE` y
      recarga, así que es idempotente). Si el CSV grande no está, **lo salta** sin fallar.
 
+3. **`dbt`** — Contenedor dbt-postgres que espera a que `data_pipeline` termine correctamente
+   (`depends_on: data_pipeline: condition: service_completed_successfully`) y ejecuta
+   `dbt deps && dbt build` (compila modelos + tests):
+   - Construye las **vistas** de `staging_credit` (`stg_credit__loans`,
+     `int_credit__loans_enriched`) y las **tablas** de `marts_credit` (`fct_loans`,
+     `agg_perfil_numericas`, `agg_distribucion_numericas`, `agg_distribucion_categoricas`).
+   - Ejecuta los tests dbt definidos (unique/not_null en `loan_id`, valores aceptados en
+     `es_impago`, rangos válidos en `tipo_interes` y `plazo_prestamo_meses`, etc.).
+   - Flujo completo con `docker compose up`: **db → data_pipeline → dbt → marts listos**.
+
 Además existe un servicio **opcional**:
 
-3. **`data_download`** — Descarga los datos desde Kaggle (`python download_data.py`). Está bajo
+4. **`data_download`** — Descarga los datos desde Kaggle (`python download_data.py`). Está bajo
    el *profile* `download`, por lo que **NO se ejecuta** con `docker compose up`. Los CSV ya están
    versionados en el repo, así que solo hace falta ejecutarlo manualmente para **refrescar** los
    datos desde la fuente (ver más abajo).
@@ -218,8 +286,9 @@ Además existe un servicio **opcional**:
 
 ## 🛣️ Próximos pasos (pendientes)
 
-- [ ] Capa de **transformación/limpieza**: fútbol (tipado, normalización de equipos/fechas) y
-      crédito (parsear `%`, unidades como `"36 meses"`, fechas `dd/mm/aaaa`, vacíos → tipos reales).
+- [x] Capa de **transformación/limpieza — crédito**: tipado, parseo de `%`, unidades como
+      `"36 meses"`, fechas `dd/mm/aaaa`, vacíos → NULL (implementado en `03_dbt/`).
+- [ ] Capa de **transformación/limpieza — fútbol**: tipado, normalización de equipos/fechas.
 - [ ] Decidir el destino de `final_dataset.csv` / `test_set.csv` (¿tabla *processed*?).
 - [ ] Resolver el esquema duplicado: promover o eliminar `01_DataBase/ignore.sql`.
 - [ ] Integrar el notebook `football-match-prediction.ipynb` como flujo de modelado reproducible.

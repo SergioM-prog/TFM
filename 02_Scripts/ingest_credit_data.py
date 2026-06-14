@@ -14,15 +14,20 @@ def get_connection():
     )
 
 
-def copy_csv(cur, table, file_path, delimiter=";"):
+def copy_csv(cur, table, file_path, delimiter=";", columns=None):
     """Truncate the target table and bulk-load a CSV via PostgreSQL COPY.
 
     Loaded as raw text. encoding='utf-8-sig' strips the BOM if present.
-    The CSV header row is skipped (HEADER true), so column order in the file
-    must match the column order of the table.
+    The CSV header row is skipped (HEADER true). If `columns` is given, COPY
+    maps the CSV to exactly those columns (needed when the table has extra
+    auto-generated columns such as an identity PK that are NOT in the CSV).
     """
-    cur.execute(f"TRUNCATE TABLE {table};")
-    sql = f"COPY {table} FROM STDIN WITH (FORMAT csv, HEADER true, DELIMITER '{delimiter}')"
+    cur.execute(f"TRUNCATE TABLE {table} RESTART IDENTITY;")
+    col_list = f" ({', '.join(columns)})" if columns else ""
+    sql = (
+        f"COPY {table}{col_list} FROM STDIN "
+        f"WITH (FORMAT csv, HEADER true, DELIMITER '{delimiter}')"
+    )
     with open(file_path, "r", encoding="utf-8-sig") as f:
         cur.copy_expert(sql, f)
 
@@ -34,13 +39,27 @@ def ingest_credit():
     conn.autocommit = False
     cur = conn.cursor()
 
+    RAW_LOANS_COLUMNS = [
+        "puntuacion_crediticia_min", "puntuacion_crediticia_max", "importe_solicitado",
+        "importe_financiado", "ratio_prestamo_ingresos", "tipo_interes", "plazo_prestamo",
+        "antiguedad_laboral", "ingresos_anuales", "finalidad_prestamo", "estado_prestamo",
+        "cuota_mensual", "estado_verificacion_ingresos", "fecha_emision", "plan_pagos_activo",
+        "impago_ultimos_2_anios", "fecha_primera_linea_credito", "consultas_credito_ultimos_6_meses",
+        "lineas_credito_abiertas", "registros_publicos_negativos", "saldo_credito_revolving",
+        "porcentaje_uso_credito_revolving", "total_lineas_credito", "capital_pendiente",
+        "total_pagado", "capital_pagado", "intereses_pagados", "fecha_ultimo_pago",
+        "importe_ultimo_pago", "fecha_proximo_pago", "tipo_solicitud", "cuentas_hipotecarias",
+        "bancarrotas_publicas", "grado_riesgo", "tipo_vivienda", "puntuacion_crediticia_media",
+        "importe_no_financiado", "ratio_financiacion",
+    ]
+
     # 1. MAIN CREDIT DATASET (df_completo_cr.csv) -- large file (~1.1 GB)
     #    It is gitignored, so it may not be present in every checkout: skip gracefully.
     loans_matches = glob.glob(os.path.join(base_path, "**", "df_completo_cr.csv"), recursive=True)
     if loans_matches:
         loans_file = loans_matches[0]
         print(f"Loading credit dataset (COPY) from: {loans_file}")
-        copy_csv(cur, "raw_credit_data.raw_loans", loans_file)
+        copy_csv(cur, "raw_credit_data.raw_loans", loans_file, columns=RAW_LOANS_COLUMNS)
         cur.execute("SELECT COUNT(*) FROM raw_credit_data.raw_loans;")
         print(f"Credit dataset loaded: {cur.fetchone()[0]} rows.")
     else:

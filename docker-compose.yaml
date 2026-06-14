@@ -26,6 +26,15 @@ services:
      - ./data:/app/data
     command: sh -c "python ingest_data.py && python ingest_credit_data.py"
 
+  dbt:
+    build: 03_dbt
+    container_name: dbt_container
+    env_file: .env
+    depends_on:
+      data_pipeline:
+        condition: service_completed_successfully
+    command: sh -c "dbt deps && dbt build"
+
   # Descarga de datos desde Kaggle. Paso MANUAL/OPCIONAL: no se ejecuta con
   # `docker compose up` porque los CSV ya están versionados en el repo.
   # Ejecutar solo cuando quieras refrescar los datos desde la fuente:
