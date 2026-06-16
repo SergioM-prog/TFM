@@ -1,0 +1,107 @@
+{
+  "execution_utc": "2026-06-16T15:47:29.547035+00:00",
+  "input_dataset": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_paysim/PS_20174392719_1491204439457_log.csv",
+  "output_dataset": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_paysim/paysim_clean_initial.csv",
+  "rows_before": 6362620,
+  "rows_after": 6362620,
+  "rows_removed": 0,
+  "columns_before": 11,
+  "columns_after": 8,
+  "columns_before_names": [
+    "step",
+    "type",
+    "amount",
+    "nameOrig",
+    "oldbalanceOrg",
+    "newbalanceOrig",
+    "nameDest",
+    "oldbalanceDest",
+    "newbalanceDest",
+    "isFraud",
+    "isFlaggedFraud"
+  ],
+  "kept_columns": [
+    "step",
+    "type",
+    "amount",
+    "oldbalanceOrg",
+    "newbalanceOrig",
+    "oldbalanceDest",
+    "newbalanceDest",
+    "isFraud"
+  ],
+  "dropped_columns": [
+    "nameOrig",
+    "nameDest",
+    "isFlaggedFraud"
+  ],
+  "dropped_columns_with_reason": {
+    "nameOrig": "identificador de origen de alta cardinalidad; se reserva para una estrategia futura de agregacion/encoding temporal.",
+    "nameDest": "identificador de destino de alta cardinalidad; se reserva para una estrategia futura de agregacion/encoding temporal.",
+    "isFlaggedFraud": "posible leakage operacional; se excluye del baseline inicial hasta confirmar disponibilidad en produccion."
+  },
+  "nulls_before": {
+    "step": 0,
+    "type": 0,
+    "amount": 0,
+    "nameOrig": 0,
+    "oldbalanceOrg": 0,
+    "newbalanceOrig": 0,
+    "nameDest": 0,
+    "oldbalanceDest": 0,
+    "newbalanceDest": 0,
+    "isFraud": 0,
+    "isFlaggedFraud": 0
+  },
+  "duplicate_rows_before": 0,
+  "numeric_parse_errors": 0,
+  "numeric_parse_error_examples": {},
+  "invalid_transaction_types": 0,
+  "invalid_transaction_type_examples": {},
+  "invalid_target_values": 0,
+  "invalid_target_value_examples": {},
+  "invalid_flag_values": 0,
+  "invalid_flag_value_examples": {},
+  "negative_numeric_values": {
+    "step": 0,
+    "isFraud": 0,
+    "isFlaggedFraud": 0,
+    "amount": 0,
+    "oldbalanceOrg": 0,
+    "newbalanceOrig": 0,
+    "oldbalanceDest": 0,
+    "newbalanceDest": 0
+  },
+  "negative_numeric_values_total": 0,
+  "zero_counts_numeric": {
+    "step": 0,
+    "isFraud": 6354407,
+    "isFlaggedFraud": 6362604,
+    "amount": 16,
+    "oldbalanceOrg": 2102449,
+    "newbalanceOrig": 3609566,
+    "oldbalanceDest": 2704388,
+    "newbalanceDest": 2439433
+  },
+  "target_distribution_before": {
+    "0": 6354407,
+    "1": 8213
+  },
+  "target_distribution_after": {
+    "0": 6354407,
+    "1": 8213
+  },
+  "flag_distribution_before_drop": {
+    "0": 6362604,
+    "1": 16
+  },
+  "transaction_type_distribution": {
+    "CASH_OUT": 2237500,
+    "PAYMENT": 2151495,
+    "CASH_IN": 1399284,
+    "TRANSFER": 532909,
+    "DEBIT": 41432
+  },
+  "class_distribution_modified": false,
+  "ready_for_preprocessing": true
+}

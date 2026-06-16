@@ -1,0 +1,204 @@
+{
+  "execution_utc": "2026-06-16T16:14:18.722621+00:00",
+  "input_dataset": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_telco/telco_clean_initial.csv",
+  "target_column": "Churn",
+  "feature_columns": [
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "tenure",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "numeric_features": [
+    "tenure",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "categorical_features": [
+    "SeniorCitizen",
+    "gender",
+    "Partner",
+    "Dependents",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod"
+  ],
+  "excluded_from_x": [
+    "customerID",
+    "Churn"
+  ],
+  "test_size": 0.2,
+  "random_state": 42,
+  "stratify": "y",
+  "train_rows": 5634,
+  "test_rows": 1409,
+  "test_positive": 374,
+  "test_negative": 1035,
+  "results": [
+    {
+      "model": "Logistic Regression",
+      "accuracy": 0.8055358410220014,
+      "precision": 0.6572327044025157,
+      "recall": 0.5588235294117647,
+      "f1": 0.6040462427745664,
+      "roc_auc": 0.8420341522643313,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          926,
+          109
+        ],
+        [
+          165,
+          209
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n          No   0.848763  0.894686  0.871119      1035\n         Yes   0.657233  0.558824  0.604046       374\n\n    accuracy                       0.805536      1409\n   macro avg   0.752998  0.726755  0.737583      1409\nweighted avg   0.797924  0.805536  0.800228      1409\n"
+    },
+    {
+      "model": "Gradient Boosting",
+      "accuracy": 0.8026969481902059,
+      "precision": 0.6655172413793103,
+      "recall": 0.516042780748663,
+      "f1": 0.5813253012048193,
+      "roc_auc": 0.8433090495750343,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          938,
+          97
+        ],
+        [
+          181,
+          193
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n          No   0.838248  0.906280  0.870938      1035\n         Yes   0.665517  0.516043  0.581325       374\n\n    accuracy                       0.802697      1409\n   macro avg   0.751883  0.711161  0.726132      1409\nweighted avg   0.792399  0.802697  0.794064      1409\n"
+    },
+    {
+      "model": "Random Forest",
+      "accuracy": 0.7814052519517388,
+      "precision": 0.6122448979591837,
+      "recall": 0.48128342245989303,
+      "f1": 0.5389221556886228,
+      "roc_auc": 0.8199178485623498,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          921,
+          114
+        ],
+        [
+          194,
+          180
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n          No   0.826009  0.889855  0.856744      1035\n         Yes   0.612245  0.481283  0.538922       374\n\n    accuracy                       0.781405      1409\n   macro avg   0.719127  0.685569  0.697833      1409\nweighted avg   0.769268  0.781405  0.772383      1409\n"
+    }
+  ],
+  "best_model": {
+    "model": "Logistic Regression",
+    "accuracy": 0.8055358410220014,
+    "precision": 0.6572327044025157,
+    "recall": 0.5588235294117647,
+    "f1": 0.6040462427745664,
+    "roc_auc": 0.8420341522643313,
+    "confusion_matrix_labels": [
+      0,
+      1
+    ],
+    "confusion_matrix": [
+      [
+        926,
+        109
+      ],
+      [
+        165,
+        209
+      ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n          No   0.848763  0.894686  0.871119      1035\n         Yes   0.657233  0.558824  0.604046       374\n\n    accuracy                       0.805536      1409\n   macro avg   0.752998  0.726755  0.737583      1409\nweighted avg   0.797924  0.805536  0.800228      1409\n"
+  },
+  "best_model_path": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_telco/best_churn_model.joblib",
+  "best_model_feature_names": [
+    "tenure",
+    "MonthlyCharges",
+    "TotalCharges",
+    "SeniorCitizen_0",
+    "SeniorCitizen_1",
+    "gender_Female",
+    "gender_Male",
+    "Partner_No",
+    "Partner_Yes",
+    "Dependents_No",
+    "Dependents_Yes",
+    "PhoneService_No",
+    "PhoneService_Yes",
+    "MultipleLines_No",
+    "MultipleLines_No phone service",
+    "MultipleLines_Yes",
+    "InternetService_DSL",
+    "InternetService_Fiber optic",
+    "InternetService_No",
+    "OnlineSecurity_No",
+    "OnlineSecurity_No internet service",
+    "OnlineSecurity_Yes",
+    "OnlineBackup_No",
+    "OnlineBackup_No internet service",
+    "OnlineBackup_Yes",
+    "DeviceProtection_No",
+    "DeviceProtection_No internet service",
+    "DeviceProtection_Yes",
+    "TechSupport_No",
+    "TechSupport_No internet service",
+    "TechSupport_Yes",
+    "StreamingTV_No",
+    "StreamingTV_No internet service",
+    "StreamingTV_Yes",
+    "StreamingMovies_No",
+    "StreamingMovies_No internet service",
+    "StreamingMovies_Yes",
+    "Contract_Month-to-month",
+    "Contract_One year",
+    "Contract_Two year",
+    "PaperlessBilling_No",
+    "PaperlessBilling_Yes",
+    "PaymentMethod_Bank transfer (automatic)",
+    "PaymentMethod_Credit card (automatic)",
+    "PaymentMethod_Electronic check",
+    "PaymentMethod_Mailed check"
+  ],
+  "model_reuse_note": "Logistic Regression se cargo desde el joblib existente. Random Forest y Gradient Boosting se reconstruyeron con el mismo split y random_state porque sus metricas no estaban persistidas."
+}

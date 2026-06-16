@@ -1,0 +1,476 @@
+{
+  "execution_utc": "2026-06-16T16:19:34.327679+00:00",
+  "input_dataset": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_telco/telco_clean_initial.csv",
+  "target_column": "Churn",
+  "numeric_features": [
+    "tenure",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "categorical_features": [
+    "SeniorCitizen",
+    "gender",
+    "Partner",
+    "Dependents",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod"
+  ],
+  "excluded_from_x": [
+    "customerID",
+    "Churn"
+  ],
+  "train_rows": 5634,
+  "test_rows": 1409,
+  "cv_strategy": {
+    "type": "StratifiedKFold",
+    "n_splits": 5,
+    "shuffle": true,
+    "random_state": 42,
+    "scope": "train only"
+  },
+  "cross_validation_results": [
+    {
+      "model": "Logistic Regression",
+      "folds": 5,
+      "accuracy_mean": 0.8019183578906889,
+      "accuracy_std": 0.011767047320917268,
+      "precision_mean": 0.6520936350656179,
+      "precision_std": 0.02561189459760602,
+      "recall_mean": 0.5438127090301004,
+      "recall_std": 0.040884834220564895,
+      "f1_mean": 0.5924124081667455,
+      "f1_std": 0.029782414028798505,
+      "roc_auc_mean": 0.846149025453707,
+      "roc_auc_std": 0.012561806211901928
+    },
+    {
+      "model": "Gradient Boosting",
+      "folds": 5,
+      "accuracy_mean": 0.8033404202672652,
+      "accuracy_std": 0.013545597323767585,
+      "precision_mean": 0.6622213790227793,
+      "precision_std": 0.03382144354668666,
+      "recall_mean": 0.5290969899665552,
+      "recall_std": 0.030462334546450014,
+      "f1_mean": 0.5879715423174938,
+      "f1_std": 0.029636414682192636,
+      "roc_auc_mean": 0.8482384287420711,
+      "roc_auc_std": 0.012585419589891853
+    },
+    {
+      "model": "Random Forest",
+      "folds": 5,
+      "accuracy_mean": 0.7834600733489782,
+      "accuracy_std": 0.010703442182374753,
+      "precision_mean": 0.6210010738005777,
+      "precision_std": 0.029323255659916062,
+      "recall_mean": 0.474247491638796,
+      "recall_std": 0.030241216201892483,
+      "f1_mean": 0.5372434745995582,
+      "f1_std": 0.025041394408912485,
+      "roc_auc_mean": 0.8186027409201795,
+      "roc_auc_std": 0.012587800418319217
+    }
+  ],
+  "threshold_optimization": {
+    "model": "Logistic Regression",
+    "selection_metric": "f1",
+    "threshold_grid": [
+      0.1,
+      0.11,
+      0.12,
+      0.13,
+      0.14,
+      0.15,
+      0.16,
+      0.17,
+      0.18,
+      0.19,
+      0.2,
+      0.21,
+      0.22,
+      0.23,
+      0.24,
+      0.25,
+      0.26,
+      0.27,
+      0.28,
+      0.29,
+      0.3,
+      0.31,
+      0.32,
+      0.33,
+      0.34,
+      0.35,
+      0.36,
+      0.37,
+      0.38,
+      0.39,
+      0.4,
+      0.41,
+      0.42,
+      0.43,
+      0.44,
+      0.45,
+      0.46,
+      0.47,
+      0.48,
+      0.49,
+      0.5,
+      0.51,
+      0.52,
+      0.53,
+      0.54,
+      0.55,
+      0.56,
+      0.57,
+      0.58,
+      0.59,
+      0.6,
+      0.61,
+      0.62,
+      0.63,
+      0.64,
+      0.65,
+      0.66,
+      0.67,
+      0.68,
+      0.69,
+      0.7,
+      0.71,
+      0.72,
+      0.73,
+      0.74,
+      0.75,
+      0.76,
+      0.77,
+      0.78,
+      0.79,
+      0.8,
+      0.81,
+      0.82,
+      0.83,
+      0.84,
+      0.85,
+      0.86,
+      0.87,
+      0.88,
+      0.89,
+      0.9
+    ],
+    "selection_data": "train out-of-fold probabilities",
+    "best_threshold_from_train_oof": {
+      "threshold": 0.32,
+      "accuracy": 0.7736954206602769,
+      "precision": 0.5544015825914935,
+      "recall": 0.7498327759197324,
+      "f1": 0.6374751208416264,
+      "roc_auc": 0.845605832762991,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          3238,
+          901
+        ],
+        [
+          374,
+          1121
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n          No   0.896456  0.782315  0.835505      4139\n         Yes   0.554402  0.749833  0.637475      1495\n\n    accuracy                       0.773695      5634\n   macro avg   0.725429  0.766074  0.736490      5634\nweighted avg   0.805691  0.773695  0.782957      5634\n"
+    },
+    "top_10_thresholds_train_oof": [
+      {
+        "threshold": 0.32,
+        "accuracy": 0.7736954206602769,
+        "precision": 0.5544015825914935,
+        "recall": 0.7498327759197324,
+        "f1": 0.6374751208416264,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3238,
+            901
+          ],
+          [
+            374,
+            1121
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.896456  0.782315  0.835505      4139\n         Yes   0.554402  0.749833  0.637475      1495\n\n    accuracy                       0.773695      5634\n   macro avg   0.725429  0.766074  0.736490      5634\nweighted avg   0.805691  0.773695  0.782957      5634\n"
+      },
+      {
+        "threshold": 0.33,
+        "accuracy": 0.7765353212637558,
+        "precision": 0.5597771023302939,
+        "recall": 0.7391304347826086,
+        "f1": 0.637071202075526,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3270,
+            869
+          ],
+          [
+            390,
+            1105
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.893443  0.790046  0.838569      4139\n         Yes   0.559777  0.739130  0.637071      1495\n\n    accuracy                       0.776535      5634\n   macro avg   0.726610  0.764588  0.737820      5634\nweighted avg   0.804903  0.776535  0.785101      5634\n"
+      },
+      {
+        "threshold": 0.28,
+        "accuracy": 0.7602058927937522,
+        "precision": 0.5324616771866546,
+        "recall": 0.7899665551839465,
+        "f1": 0.6361432803662807,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3102,
+            1037
+          ],
+          [
+            314,
+            1181
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.908080  0.749456  0.821178      4139\n         Yes   0.532462  0.789967  0.636143      1495\n\n    accuracy                       0.760206      5634\n   macro avg   0.720271  0.769711  0.728661      5634\nweighted avg   0.808408  0.760206  0.772078      5634\n"
+      },
+      {
+        "threshold": 0.31,
+        "accuracy": 0.7690805821796237,
+        "precision": 0.5467695274831244,
+        "recall": 0.7585284280936455,
+        "f1": 0.6354721210423088,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3199,
+            940
+          ],
+          [
+            361,
+            1134
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.898596  0.772892  0.831017      4139\n         Yes   0.546770  0.758528  0.635472      1495\n\n    accuracy                       0.769081      5634\n   macro avg   0.722683  0.765710  0.733245      5634\nweighted avg   0.805237  0.769081  0.779129      5634\n"
+      },
+      {
+        "threshold": 0.35,
+        "accuracy": 0.7816826411075612,
+        "precision": 0.5705162320383182,
+        "recall": 0.717056856187291,
+        "f1": 0.6354475400118553,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3332,
+            807
+          ],
+          [
+            423,
+            1072
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.887350  0.805025  0.844185      4139\n         Yes   0.570516  0.717057  0.635448      1495\n\n    accuracy                       0.781683      5634\n   macro avg   0.728933  0.761041  0.739816      5634\nweighted avg   0.803277  0.781683  0.788796      5634\n"
+      },
+      {
+        "threshold": 0.3,
+        "accuracy": 0.7655307064252751,
+        "precision": 0.5410764872521246,
+        "recall": 0.7665551839464882,
+        "f1": 0.6343758649321893,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3167,
+            972
+          ],
+          [
+            349,
+            1146
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.900739  0.765161  0.827433      4139\n         Yes   0.541076  0.766555  0.634376      1495\n\n    accuracy                       0.765531      5634\n   macro avg   0.720908  0.765858  0.730904      5634\nweighted avg   0.805302  0.765531  0.776205      5634\n"
+      },
+      {
+        "threshold": 0.29,
+        "accuracy": 0.7623358182463614,
+        "precision": 0.53601108033241,
+        "recall": 0.7765886287625418,
+        "f1": 0.6342529363561868,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3134,
+            1005
+          ],
+          [
+            334,
+            1161
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.903691  0.757188  0.823978      4139\n         Yes   0.536011  0.776589  0.634253      1495\n\n    accuracy                       0.762336      5634\n   macro avg   0.719851  0.766888  0.729115      5634\nweighted avg   0.806126  0.762336  0.773634      5634\n"
+      },
+      {
+        "threshold": 0.34,
+        "accuracy": 0.7779552715654952,
+        "precision": 0.5635416666666667,
+        "recall": 0.7237458193979933,
+        "f1": 0.6336749633967789,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3301,
+            838
+          ],
+          [
+            413,
+            1082
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.888799  0.797536  0.840698      4139\n         Yes   0.563542  0.723746  0.633675      1495\n\n    accuracy                       0.777955      5634\n   macro avg   0.726170  0.760641  0.737186      5634\nweighted avg   0.802491  0.777955  0.785764      5634\n"
+      },
+      {
+        "threshold": 0.27,
+        "accuracy": 0.7539936102236422,
+        "precision": 0.5239771227452705,
+        "recall": 0.7966555183946489,
+        "f1": 0.6321656050955414,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3057,
+            1082
+          ],
+          [
+            304,
+            1191
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.909551  0.738584  0.815200      4139\n         Yes   0.523977  0.796656  0.632166      1495\n\n    accuracy                       0.753994      5634\n   macro avg   0.716764  0.767620  0.723683      5634\nweighted avg   0.807238  0.753994  0.766631      5634\n"
+      },
+      {
+        "threshold": 0.36,
+        "accuracy": 0.7825701100461484,
+        "precision": 0.5736095965103599,
+        "recall": 0.7036789297658863,
+        "f1": 0.6320216281165515,
+        "roc_auc": 0.845605832762991,
+        "confusion_matrix_labels": [
+          0,
+          1
+        ],
+        "confusion_matrix": [
+          [
+            3357,
+            782
+          ],
+          [
+            443,
+            1052
+          ]
+        ],
+        "classification_report": "              precision    recall  f1-score   support\n\n          No   0.883421  0.811065  0.845698      4139\n         Yes   0.573610  0.703679  0.632022      1495\n\n    accuracy                       0.782570      5634\n   macro avg   0.728515  0.757372  0.738860      5634\nweighted avg   0.801212  0.782570  0.788999      5634\n"
+      }
+    ],
+    "test_metrics_default_threshold_0_50": {
+      "threshold": 0.5,
+      "accuracy": 0.8055358410220014,
+      "precision": 0.6572327044025157,
+      "recall": 0.5588235294117647,
+      "f1": 0.6040462427745664,
+      "roc_auc": 0.8420341522643313,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          926,
+          109
+        ],
+        [
+          165,
+          209
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n          No   0.848763  0.894686  0.871119      1035\n         Yes   0.657233  0.558824  0.604046       374\n\n    accuracy                       0.805536      1409\n   macro avg   0.752998  0.726755  0.737583      1409\nweighted avg   0.797924  0.805536  0.800228      1409\n"
+    },
+    "test_metrics_optimized_threshold": {
+      "threshold": 0.32,
+      "accuracy": 0.758694109297374,
+      "precision": 0.533203125,
+      "recall": 0.7299465240641712,
+      "f1": 0.6162528216704289,
+      "roc_auc": 0.8420341522643313,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          796,
+          239
+        ],
+        [
+          101,
+          273
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n          No   0.887402  0.769082  0.824017      1035\n         Yes   0.533203  0.729947  0.616253       374\n\n    accuracy                       0.758694      1409\n   macro avg   0.710303  0.749514  0.720135      1409\nweighted avg   0.793385  0.758694  0.768868      1409\n"
+    }
+  },
+  "model_path_evaluated": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_telco/best_churn_model.joblib",
+  "methodological_note": "El umbral se selecciona con predicciones out-of-fold en train; test se usa solo para evaluacion final del umbral elegido."
+}

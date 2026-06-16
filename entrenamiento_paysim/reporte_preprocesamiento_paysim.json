@@ -1,0 +1,94 @@
+{
+  "execution_utc": "2026-06-16T15:55:02.989932+00:00",
+  "input_dataset": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_paysim/paysim_clean_initial.csv",
+  "target_column": "isFraud",
+  "feature_columns": [
+    "step",
+    "type",
+    "amount",
+    "oldbalanceOrg",
+    "newbalanceOrig",
+    "oldbalanceDest",
+    "newbalanceDest"
+  ],
+  "numeric_features": [
+    "step",
+    "amount",
+    "oldbalanceOrg",
+    "newbalanceOrig",
+    "oldbalanceDest",
+    "newbalanceDest"
+  ],
+  "categorical_features": [
+    "type"
+  ],
+  "excluded_from_x": [
+    "isFraud",
+    "nameOrig",
+    "nameDest",
+    "isFlaggedFraud"
+  ],
+  "test_size": 0.2,
+  "random_state": 42,
+  "stratify": "y",
+  "x_shape": [
+    6362620,
+    7
+  ],
+  "x_train_shape": [
+    5090096,
+    7
+  ],
+  "x_test_shape": [
+    1272524,
+    7
+  ],
+  "y_train_distribution": {
+    "0": {
+      "count": 5083526,
+      "percentage": 99.87092581357993
+    },
+    "1": {
+      "count": 6570,
+      "percentage": 0.12907418642005966
+    }
+  },
+  "y_test_distribution": {
+    "0": {
+      "count": 1270881,
+      "percentage": 99.87088652159017
+    },
+    "1": {
+      "count": 1643,
+      "percentage": 0.12911347840983745
+    }
+  },
+  "full_fraud_percentage": 0.12908204481801522,
+  "train_fraud_percentage": 0.12907418642005966,
+  "test_fraud_percentage": 0.12911347840983745,
+  "stratification_preserved": true,
+  "original_feature_count": 7,
+  "transformed_feature_count": 11,
+  "transformed_feature_names": [
+    "numeric__step",
+    "numeric__amount",
+    "numeric__oldbalanceOrg",
+    "numeric__newbalanceOrig",
+    "numeric__oldbalanceDest",
+    "numeric__newbalanceDest",
+    "categorical__type_CASH_IN",
+    "categorical__type_CASH_OUT",
+    "categorical__type_DEBIT",
+    "categorical__type_PAYMENT",
+    "categorical__type_TRANSFER"
+  ],
+  "pipeline_steps": [
+    "preprocessor"
+  ],
+  "preprocessor_transformers": [
+    "numeric -> StandardScaler",
+    "categorical -> OneHotEncoder"
+  ],
+  "models_not_trained": true,
+  "sampling_not_applied": true
+}
