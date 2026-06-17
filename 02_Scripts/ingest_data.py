@@ -4,6 +4,24 @@ import pandas as pd
 from sqlalchemy import create_engine
 from sqlalchemy.dialects.postgresql import insert
 
+
+def _insert_ignore_duplicates(table, conn, keys, data_iter):
+    """`method` para pandas.to_sql: INSERT ... ON CONFLICT DO NOTHING.
+
+    El volumen db_data persiste entre `docker compose up`, así que en cada
+    re-ejecución las filas ya existen y un INSERT normal viola la PRIMARY KEY.
+    Eso hace que PostgreSQL registre en el log la sentencia entera que falla
+    (el volcado gigante de VALUES). Con ON CONFLICT DO NOTHING la inserción es
+    idempotente: no se lanza error ni se ensucia el log.
+    """
+    rows = [dict(zip(keys, row)) for row in data_iter]
+    if not rows:
+        return 0
+    stmt = insert(table.table).values(rows).on_conflict_do_nothing()
+    result = conn.execute(stmt)
+    return result.rowcount
+
+
 def ingest_pipeline():
     # Database connection parameters
     user = os.getenv("POSTGRES_USER", "admin")
@@ -56,11 +74,12 @@ def ingest_pipeline():
                 con=engine,
                 schema="raw_football_data",
                 if_exists="append",
-                index=False
+                index=False,
+                method=_insert_ignore_duplicates,
             )
             print(f"{season_name} season data ingested successfully: {filename}")
         except Exception as e:
-            print(f"Warning in {filename}: Some matches may already exist. Duplication is ignored.")
+            print(f"Warning in {filename}: could not ingest ({e}).")
 
     # 2. PROCESS HISTORICAL STANDINGS DATA
     standings_matches = glob.glob(os.path.join(raw_data_path, "**", "EPLStandings.csv"), recursive=True)
