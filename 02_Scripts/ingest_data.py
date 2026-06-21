@@ -4,6 +4,24 @@ import pandas as pd
 from sqlalchemy import create_engine
 from sqlalchemy.dialects.postgresql import insert
 
+
+def _insert_ignore_duplicates(table, conn, keys, data_iter):
+    """`method` para pandas.to_sql: INSERT ... ON CONFLICT DO NOTHING.
+
+    El volumen db_data persiste entre `docker compose up`, así que en cada
+    re-ejecución las filas ya existen y un INSERT normal viola la PRIMARY KEY.
+    Eso hace que PostgreSQL registre en el log la sentencia entera que falla
+    (el volcado gigante de VALUES). Con ON CONFLICT DO NOTHING la inserción es
+    idempotente: no se lanza error ni se ensucia el log.
+    """
+    rows = [dict(zip(keys, row)) for row in data_iter]
+    if not rows:
+        return 0
+    stmt = insert(table.table).values(rows).on_conflict_do_nothing()
+    result = conn.execute(stmt)
+    return result.rowcount
+
+
 def ingest_pipeline():
     # Database connection parameters
     user = os.getenv("POSTGRES_USER", "admin")
@@ -13,11 +31,12 @@ def ingest_pipeline():
     port = os.getenv("POSTGRES_PORT", "5432")
 
     engine = create_engine(f"postgresql://{user}:{password}@{host}:{port}/{db_name}")
-    raw_data_path = "/app/data/raw/Datasets"
+    raw_data_path = "/app/data/raw/Datasets/premier_league"
     
     # 1. PROCESS SEASON DATA
-    # Find all CSV files for seasons data in the raw data directory
-    season_files = glob.glob(os.path.join(raw_data_path, "20*.csv"))
+    # Find all CSV files for seasons data under the theme directory (recursive,
+    # so it works whether the CSVs sit directly in the folder or in a subfolder).
+    season_files = glob.glob(os.path.join(raw_data_path, "**", "20*.csv"), recursive=True)
 
     # Ingest each CSV file into the database
     for file in season_files:
@@ -55,14 +74,16 @@ def ingest_pipeline():
                 con=engine,
                 schema="raw_football_data",
                 if_exists="append",
-                index=False
+                index=False,
+                method=_insert_ignore_duplicates,
             )
             print(f"{season_name} season data ingested successfully: {filename}")
         except Exception as e:
-            print(f"Warning in {filename}: Some matches may already exist. Duplication is ignored.")
+            print(f"Warning in {filename}: could not ingest ({e}).")
 
     # 2. PROCESS HISTORICAL STANDINGS DATA
-    standings_path = os.path.join(raw_data_path, "EPLStandings.csv")
+    standings_matches = glob.glob(os.path.join(raw_data_path, "**", "EPLStandings.csv"), recursive=True)
+    standings_path = standings_matches[0] if standings_matches else os.path.join(raw_data_path, "EPLStandings.csv")
     standings_filename = os.path.basename(standings_path)
     if os.path.exists(standings_path):
         print(f"Ingesting historical standings data: {standings_filename}")
