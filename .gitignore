@@ -8,6 +8,10 @@ __pycache__/
 # Se carga desde disco local; compartir el fichero por otra vía (Drive, etc.).
 data/raw/Datasets/impago_credito/df_completo_cr.csv
 
+# Unified datasets — large raw files (kept out of git)
+datasets/impago_credito/df_completo_cr.csv
+datasets/paysim_fraud/paysim_clean_initial.csv
+
 # dbt
 03_dbt/target/
 03_dbt/dbt_packages/
