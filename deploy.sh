@@ -97,7 +97,8 @@ apply_layer 00_base
 # =============================================================================
 echo ""
 echo ">>> PHASE 4: Preparing and uploading data..."
-python 02_Scripts/prepare_bq_data.py --datasets-dir datasets --out-dir build/bq
+PY=python3; command -v python3 >/dev/null 2>&1 || PY=python
+"$PY" 02_Scripts/prepare_bq_data.py --datasets-dir datasets --out-dir build/bq
 gsutil -m rsync -r build/bq "gs://$DATA_BUCKET/load"
 echo "Uploaded staged CSVs to gs://$DATA_BUCKET/load"
 

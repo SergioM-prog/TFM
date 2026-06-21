@@ -70,8 +70,8 @@ def ingest_credit():
     if dict_matches:
         dict_file = dict_matches[0]
         print(f"Loading data dictionary (COPY) from: {dict_file}")
-        copy_csv(cur, "metadatos.diccionario_impago_credito", dict_file)
-        cur.execute("SELECT COUNT(*) FROM metadatos.diccionario_impago_credito;")
+        copy_csv(cur, "raw_credit_data.diccionario_impago_credito", dict_file)
+        cur.execute("SELECT COUNT(*) FROM raw_credit_data.diccionario_impago_credito;")
         print(f"Data dictionary loaded: {cur.fetchone()[0]} variables.")
     else:
         print("ExplicacionVariables.csv not found -- skipping dictionary load.")

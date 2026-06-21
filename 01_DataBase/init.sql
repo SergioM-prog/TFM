@@ -100,9 +100,7 @@ CREATE TABLE IF NOT EXISTS raw_credit_data.raw_loans (
 -- ============================================================================
 -- Metadata: data dictionaries (one row per variable)
 -- ============================================================================
-CREATE SCHEMA IF NOT EXISTS metadatos;
-
-CREATE TABLE IF NOT EXISTS metadatos.diccionario_impago_credito (
+CREATE TABLE IF NOT EXISTS raw_credit_data.diccionario_impago_credito (
     nombre       VARCHAR(100),
     explicacion  TEXT
 );
