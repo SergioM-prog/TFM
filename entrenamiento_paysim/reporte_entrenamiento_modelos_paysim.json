@@ -1,0 +1,160 @@
+{
+  "execution_utc": "2026-06-16T16:00:38.575489+00:00",
+  "input_dataset": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_paysim/paysim_clean_initial.csv",
+  "target_column": "isFraud",
+  "feature_columns": [
+    "step",
+    "type",
+    "amount",
+    "oldbalanceOrg",
+    "newbalanceOrig",
+    "oldbalanceDest",
+    "newbalanceDest"
+  ],
+  "numeric_features": [
+    "step",
+    "amount",
+    "oldbalanceOrg",
+    "newbalanceOrig",
+    "oldbalanceDest",
+    "newbalanceDest"
+  ],
+  "categorical_features": [
+    "type"
+  ],
+  "excluded_from_x": [
+    "isFraud",
+    "nameOrig",
+    "nameDest",
+    "isFlaggedFraud"
+  ],
+  "test_size": 0.2,
+  "random_state": 42,
+  "stratify": "y",
+  "test_rows": 1272524,
+  "test_frauds": 1643,
+  "test_non_frauds": 1270881,
+  "sample_info": {
+    "sampling_used_for_training_runtime": true,
+    "sampling_type": "all_train_frauds_plus_reproducible_non_fraud_sample",
+    "train_rows_full": 5090096,
+    "train_frauds_full": 6570,
+    "train_non_frauds_full": 5083526,
+    "train_rows_used": 206570,
+    "train_frauds_used": 6570,
+    "train_non_frauds_used": 200000,
+    "max_non_fraud_train_sample": 200000
+  },
+  "results": [
+    {
+      "model": "Logistic Regression",
+      "precision": 0.02339890415880715,
+      "recall": 0.9513085818624467,
+      "f1": 0.04567437647024444,
+      "roc_auc": 0.9900331627987082,
+      "pr_auc_average_precision": 0.5876528239357038,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          1205646,
+          65235
+        ],
+        [
+          80,
+          1563
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n           0   0.999934  0.948669  0.973627   1270881\n           1   0.023399  0.951309  0.045674      1643\n\n    accuracy                       0.948673   1272524\n   macro avg   0.511666  0.949989  0.509651   1272524\nweighted avg   0.998673  0.948673  0.972429   1272524\n",
+      "elapsed_seconds": 0.3359269159846008
+    },
+    {
+      "model": "Random Forest",
+      "precision": 0.09733881050187533,
+      "recall": 0.9951308581862447,
+      "f1": 0.17733188720173534,
+      "roc_auc": 0.9995414951418746,
+      "pr_auc_average_precision": 0.9264411425836742,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          1255719,
+          15162
+        ],
+        [
+          8,
+          1635
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n           0   0.999994  0.988070  0.993996   1270881\n           1   0.097339  0.995131  0.177332      1643\n\n    accuracy                       0.988079   1272524\n   macro avg   0.548666  0.991600  0.585664   1272524\nweighted avg   0.998828  0.988079  0.992941   1272524\n",
+      "elapsed_seconds": 1.6527829580008984
+    },
+    {
+      "model": "Gradient Boosting",
+      "precision": 0.049121225777377195,
+      "recall": 0.9951308581862447,
+      "f1": 0.09362116353641778,
+      "roc_auc": 0.9975692237683477,
+      "pr_auc_average_precision": 0.7342590480641848,
+      "confusion_matrix_labels": [
+        0,
+        1
+      ],
+      "confusion_matrix": [
+        [
+          1239231,
+          31650
+        ],
+        [
+          8,
+          1635
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n           0   0.999994  0.975096  0.987388   1270881\n           1   0.049121  0.995131  0.093621      1643\n\n    accuracy                       0.975122   1272524\n   macro avg   0.524557  0.985113  0.540505   1272524\nweighted avg   0.998766  0.975122  0.986234   1272524\n",
+      "elapsed_seconds": 13.043882208003197
+    }
+  ],
+  "best_model": {
+    "model": "Random Forest",
+    "precision": 0.09733881050187533,
+    "recall": 0.9951308581862447,
+    "f1": 0.17733188720173534,
+    "roc_auc": 0.9995414951418746,
+    "pr_auc_average_precision": 0.9264411425836742,
+    "confusion_matrix_labels": [
+      0,
+      1
+    ],
+    "confusion_matrix": [
+      [
+        1255719,
+        15162
+      ],
+      [
+        8,
+        1635
+      ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n           0   0.999994  0.988070  0.993996   1270881\n           1   0.097339  0.995131  0.177332      1643\n\n    accuracy                       0.988079   1272524\n   macro avg   0.548666  0.991600  0.585664   1272524\nweighted avg   0.998828  0.988079  0.992941   1272524\n",
+    "elapsed_seconds": 1.6527829580008984
+  },
+  "best_model_path": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_paysim/best_paysim_fraud_model.joblib",
+  "best_model_feature_names": [
+    "numeric__step",
+    "numeric__amount",
+    "numeric__oldbalanceOrg",
+    "numeric__newbalanceOrig",
+    "numeric__oldbalanceDest",
+    "numeric__newbalanceDest",
+    "categorical__type_CASH_IN",
+    "categorical__type_CASH_OUT",
+    "categorical__type_DEBIT",
+    "categorical__type_PAYMENT",
+    "categorical__type_TRANSFER"
+  ]
+}

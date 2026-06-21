@@ -1,0 +1,263 @@
+{
+  "execution_utc": "2026-06-16T16:10:59.592305+00:00",
+  "input_dataset": "/Users/paolareguera/Desktop/TFM-IA-DATA/entrenamiento_telco/WA_Fn-UseC_-Telco-Customer-Churn.csv",
+  "rows": 7043,
+  "columns": 21,
+  "column_names": [
+    "customerID",
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "tenure",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharges",
+    "TotalCharges",
+    "Churn"
+  ],
+  "dtypes": {
+    "customerID": "str",
+    "gender": "str",
+    "SeniorCitizen": "int64",
+    "Partner": "str",
+    "Dependents": "str",
+    "tenure": "int64",
+    "PhoneService": "str",
+    "MultipleLines": "str",
+    "InternetService": "str",
+    "OnlineSecurity": "str",
+    "OnlineBackup": "str",
+    "DeviceProtection": "str",
+    "TechSupport": "str",
+    "StreamingTV": "str",
+    "StreamingMovies": "str",
+    "Contract": "str",
+    "PaperlessBilling": "str",
+    "PaymentMethod": "str",
+    "MonthlyCharges": "float64",
+    "TotalCharges": "str",
+    "Churn": "str"
+  },
+  "target_column": "Churn",
+  "target_distribution": {
+    "No": {
+      "count": 5174,
+      "percentage": 73.4630129206304
+    },
+    "Yes": {
+      "count": 1869,
+      "percentage": 26.536987079369588
+    }
+  },
+  "nulls": {
+    "customerID": 0,
+    "gender": 0,
+    "SeniorCitizen": 0,
+    "Partner": 0,
+    "Dependents": 0,
+    "tenure": 0,
+    "PhoneService": 0,
+    "MultipleLines": 0,
+    "InternetService": 0,
+    "OnlineSecurity": 0,
+    "OnlineBackup": 0,
+    "DeviceProtection": 0,
+    "TechSupport": 0,
+    "StreamingTV": 0,
+    "StreamingMovies": 0,
+    "Contract": 0,
+    "PaperlessBilling": 0,
+    "PaymentMethod": 0,
+    "MonthlyCharges": 0,
+    "TotalCharges": 0,
+    "Churn": 0
+  },
+  "duplicate_rows": 0,
+  "cardinality": {
+    "customerID": 7043,
+    "gender": 2,
+    "SeniorCitizen": 2,
+    "Partner": 2,
+    "Dependents": 2,
+    "tenure": 73,
+    "PhoneService": 2,
+    "MultipleLines": 3,
+    "InternetService": 3,
+    "OnlineSecurity": 3,
+    "OnlineBackup": 3,
+    "DeviceProtection": 3,
+    "TechSupport": 3,
+    "StreamingTV": 3,
+    "StreamingMovies": 3,
+    "Contract": 3,
+    "PaperlessBilling": 2,
+    "PaymentMethod": 4,
+    "MonthlyCharges": 1585,
+    "TotalCharges": 6531,
+    "Churn": 2
+  },
+  "blank_totalcharges": 11,
+  "numeric_features_planned": [
+    "tenure",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "categorical_features_planned": [
+    "SeniorCitizen",
+    "gender",
+    "Partner",
+    "Dependents",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod"
+  ],
+  "numeric_summary": {
+    "tenure": {
+      "count": 7043.0,
+      "mean": 32.37114865824223,
+      "std": 24.55948102309446,
+      "min": 0.0,
+      "25%": 9.0,
+      "50%": 29.0,
+      "75%": 55.0,
+      "95%": 72.0,
+      "99%": 72.0,
+      "max": 72.0
+    },
+    "MonthlyCharges": {
+      "count": 7043.0,
+      "mean": 64.76169246059918,
+      "std": 30.090047097678493,
+      "min": 18.25,
+      "25%": 35.5,
+      "50%": 70.35,
+      "75%": 89.85,
+      "95%": 107.4,
+      "99%": 114.729,
+      "max": 118.75
+    },
+    "TotalCharges_numeric": {
+      "count": 7032.0,
+      "mean": 2283.3004408418656,
+      "std": 2266.771361883145,
+      "min": 18.8,
+      "25%": 401.45,
+      "50%": 1397.475,
+      "75%": 3794.7375,
+      "95%": 6923.589999999999,
+      "99%": 8039.882999999997,
+      "max": 8684.8
+    }
+  },
+  "categorical_distributions": {
+    "SeniorCitizen": {
+      "0": 5901,
+      "1": 1142
+    },
+    "gender": {
+      "Male": 3555,
+      "Female": 3488
+    },
+    "Partner": {
+      "No": 3641,
+      "Yes": 3402
+    },
+    "Dependents": {
+      "No": 4933,
+      "Yes": 2110
+    },
+    "PhoneService": {
+      "Yes": 6361,
+      "No": 682
+    },
+    "MultipleLines": {
+      "No": 3390,
+      "Yes": 2971,
+      "No phone service": 682
+    },
+    "InternetService": {
+      "Fiber optic": 3096,
+      "DSL": 2421,
+      "No": 1526
+    },
+    "OnlineSecurity": {
+      "No": 3498,
+      "Yes": 2019,
+      "No internet service": 1526
+    },
+    "OnlineBackup": {
+      "No": 3088,
+      "Yes": 2429,
+      "No internet service": 1526
+    },
+    "DeviceProtection": {
+      "No": 3095,
+      "Yes": 2422,
+      "No internet service": 1526
+    },
+    "TechSupport": {
+      "No": 3473,
+      "Yes": 2044,
+      "No internet service": 1526
+    },
+    "StreamingTV": {
+      "No": 2810,
+      "Yes": 2707,
+      "No internet service": 1526
+    },
+    "StreamingMovies": {
+      "No": 2785,
+      "Yes": 2732,
+      "No internet service": 1526
+    },
+    "Contract": {
+      "Month-to-month": 3875,
+      "Two year": 1695,
+      "One year": 1473
+    },
+    "PaperlessBilling": {
+      "Yes": 4171,
+      "No": 2872
+    },
+    "PaymentMethod": {
+      "Electronic check": 2365,
+      "Mailed check": 1612,
+      "Bank transfer (automatic)": 1544,
+      "Credit card (automatic)": 1522
+    }
+  },
+  "quality_issues": [
+    "`TotalCharges` aparece como texto y contiene valores vacios.",
+    "`customerID` es un identificador de alta cardinalidad y no debe usarse como predictor directo.",
+    "La clase positiva `Churn=Yes` es minoritaria frente a `Churn=No`.",
+    "No hay una columna temporal de evento que permita validacion temporal realista."
+  ],
+  "recommended_decisions_before_training": [
+    "Convertir `TotalCharges` a numerica.",
+    "Imputar a 0.0 los `TotalCharges` vacios cuando `tenure=0`.",
+    "Excluir `customerID` de X.",
+    "Codificar variables categoricas con OneHotEncoder dentro de un Pipeline.",
+    "Escalar variables numericas con StandardScaler dentro de un Pipeline.",
+    "Usar split estratificado para mantener la proporcion de churn."
+  ]
+}
