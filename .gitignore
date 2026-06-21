@@ -16,3 +16,15 @@ datasets/paysim_fraud/paysim_clean_initial.csv
 03_dbt/target/
 03_dbt/dbt_packages/
 03_dbt/logs/
+
+# Terraform — local state, provider cache and generated tfvars
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+# Generated per-deploy from the active gcloud profile (deploy.sh)
+infra/envs/*/*/terraform.tfvars
+
+# Superpowers SDD scratch (ledger, briefs, review packages)
+.superpowers/
