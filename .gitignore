@@ -28,3 +28,6 @@ infra/envs/*/*/terraform.tfvars
 
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/
+
+# Generated BigQuery load-staging artifacts
+build/
