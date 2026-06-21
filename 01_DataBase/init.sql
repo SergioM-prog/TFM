@@ -106,3 +106,48 @@ CREATE TABLE IF NOT EXISTS metadatos.diccionario_impago_credito (
     nombre       VARCHAR(100),
     explicacion  TEXT
 );
+
+-- ============================================================================
+-- Telco churn — raw layer (all columns TEXT)
+-- ============================================================================
+CREATE SCHEMA IF NOT EXISTS raw_telco_data;
+
+CREATE TABLE IF NOT EXISTS raw_telco_data.raw_telco_customers (
+    "customerID"       TEXT,
+    gender             TEXT,
+    "SeniorCitizen"    TEXT,
+    "Partner"          TEXT,
+    "Dependents"       TEXT,
+    tenure             TEXT,
+    "PhoneService"     TEXT,
+    "MultipleLines"    TEXT,
+    "InternetService"  TEXT,
+    "OnlineSecurity"   TEXT,
+    "OnlineBackup"     TEXT,
+    "DeviceProtection" TEXT,
+    "TechSupport"      TEXT,
+    "StreamingTV"      TEXT,
+    "StreamingMovies"  TEXT,
+    "Contract"         TEXT,
+    "PaperlessBilling" TEXT,
+    "PaymentMethod"    TEXT,
+    "MonthlyCharges"   TEXT,
+    "TotalCharges"     TEXT,
+    "Churn"            TEXT
+);
+
+-- ============================================================================
+-- PaySim fraud — raw layer (all columns TEXT)
+-- ============================================================================
+CREATE SCHEMA IF NOT EXISTS raw_paysim_data;
+
+CREATE TABLE IF NOT EXISTS raw_paysim_data.raw_paysim_transactions (
+    step             TEXT,
+    type             TEXT,
+    amount           TEXT,
+    "oldbalanceOrg"  TEXT,
+    "newbalanceOrig" TEXT,
+    "oldbalanceDest" TEXT,
+    "newbalanceDest" TEXT,
+    "isFraud"        TEXT
+);

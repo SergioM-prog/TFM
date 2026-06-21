@@ -33,7 +33,7 @@ def copy_csv(cur, table, file_path, delimiter=";", columns=None):
 
 
 def ingest_credit():
-    base_path = "/app/data/raw/Datasets/impago_credito"
+    base_path = "/app/datasets/impago_credito"
 
     conn = get_connection()
     conn.autocommit = False

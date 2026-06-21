@@ -23,8 +23,8 @@ services:
       db:
         condition: service_healthy
     volumes:
-     - ./data:/app/data
-    command: sh -c "python ingest_data.py && python ingest_credit_data.py"
+     - ./datasets:/app/datasets
+    command: sh -c "python ingest_data.py && python ingest_credit_data.py && python ingest_telco.py && python ingest_paysim.py"
 
   dbt:
     build: 03_dbt
@@ -55,7 +55,7 @@ services:
     env_file: .env
     profiles: ["download"]
     volumes:
-     - ./data:/app/data
+     - ./datasets:/app/datasets
     command: python download_data.py
 
 volumes:

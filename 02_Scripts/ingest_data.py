@@ -31,7 +31,7 @@ def ingest_pipeline():
     port = os.getenv("POSTGRES_PORT", "5432")
 
     engine = create_engine(f"postgresql://{user}:{password}@{host}:{port}/{db_name}")
-    raw_data_path = "/app/data/raw/Datasets/premier_league"
+    raw_data_path = "/app/datasets/premier_league"
     
     # 1. PROCESS SEASON DATA
     # Find all CSV files for seasons data under the theme directory (recursive,
