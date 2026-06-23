@@ -1,4 +1,4 @@
-resource "google_storage_bucket" "this" {
+resource "google_storage_bucket" "gcs_bucket" {
   name                        = var.name
   project                     = var.project_id
   location                    = var.location
