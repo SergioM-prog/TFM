@@ -1,0 +1,24 @@
+from __future__ import annotations
+
+import logging
+import os
+
+import gcsfs
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+_BUCKET = os.getenv("GCS_BUCKET", "tfm-ms-497614-raw-data-bucket-dev")
+_PREFIX = os.getenv("GCS_PAYSIM_PREFIX", "paysim_data")
+PAYSIM_GCS_URI = f"gs://{_BUCKET}/{_PREFIX}/paysim_clean_initial.csv"
+
+
+def extract_paysim(gcs_uri: str = PAYSIM_GCS_URI) -> pd.DataFrame | None:
+    fs = gcsfs.GCSFileSystem()
+    gcs_path = gcs_uri.removeprefix("gs://")
+    if not fs.exists(gcs_path):
+        logger.warning("PaySim file not found in GCS: %s — skipping", gcs_uri)
+        return None
+    df = pd.read_csv(gcs_uri, dtype=str, keep_default_na=False)
+    logger.info("Extracted %d paysim rows", len(df))
+    return df

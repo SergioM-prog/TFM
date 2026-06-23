@@ -1,11 +1,11 @@
 variable "project_id" {
   type        = string
-  description = "GCP project ID that owns the table."
+  description = "GCP project ID that owns the dataset."
 }
 
 variable "dataset_id" {
   type        = string
-  description = "Parent BigQuery dataset ID."
+  description = "BigQuery dataset ID (e.g. raw_telco_data)."
 }
 
 variable "table_id" {

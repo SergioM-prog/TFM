@@ -1,0 +1,104 @@
+[
+  {
+    "name": "run_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Unique identifier for each monitoring run (UUID)"
+  },
+  {
+    "name": "model_name",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Model identifier (e.g. telco_churn, credit_default, paysim_fraud, football_result)"
+  },
+  {
+    "name": "model_version",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Model version registered in Vertex AI Model Registry"
+  },
+  {
+    "name": "evaluated_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "Timestamp when the monitoring run was executed"
+  },
+  {
+    "name": "dataset_date_start",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "Start date of the inference window evaluated"
+  },
+  {
+    "name": "dataset_date_end",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "End date of the inference window evaluated"
+  },
+  {
+    "name": "n_samples",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Number of samples evaluated in this run"
+  },
+  {
+    "name": "f1_score",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "F1 score (classification models)"
+  },
+  {
+    "name": "precision",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Precision (classification models)"
+  },
+  {
+    "name": "recall",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Recall (classification models)"
+  },
+  {
+    "name": "roc_auc",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "ROC-AUC score (classification models)"
+  },
+  {
+    "name": "accuracy",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Accuracy (classification models)"
+  },
+  {
+    "name": "mae",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Mean Absolute Error (regression models)"
+  },
+  {
+    "name": "rmse",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Root Mean Squared Error (regression models)"
+  },
+  {
+    "name": "alert_triggered",
+    "type": "BOOLEAN",
+    "mode": "NULLABLE",
+    "description": "Whether any performance threshold was breached in this run"
+  },
+  {
+    "name": "alert_reason",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Human-readable description of why the alert was triggered"
+  },
+  {
+    "name": "evidently_report_gcs_uri",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "gs:// URI of the full Evidently HTML report stored in model-artifacts-bucket"
+  }
+]
