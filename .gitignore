@@ -23,8 +23,7 @@ datasets/paysim_fraud/paysim_clean_initial.csv
 *.tfstate.*
 crash.log
 crash.*.log
-# Generated per-deploy from the active gcloud profile (deploy.sh)
-infra/envs/*/*/terraform.tfvars
+*/terraform.tfvars
 
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/

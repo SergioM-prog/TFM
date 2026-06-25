@@ -1,0 +1,80 @@
+[
+  {
+    "name": "run_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Unique identifier for each monitoring run — matches run_id in model_performance"
+  },
+  {
+    "name": "model_name",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Model identifier (e.g. telco_churn, credit_default, paysim_fraud, football_result)"
+  },
+  {
+    "name": "evaluated_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "Timestamp when the monitoring run was executed"
+  },
+  {
+    "name": "feature_name",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Name of the feature being evaluated for drift"
+  },
+  {
+    "name": "feature_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Feature type: numerical or categorical"
+  },
+  {
+    "name": "drift_detected",
+    "type": "BOOLEAN",
+    "mode": "NULLABLE",
+    "description": "Whether Evidently detected drift for this feature in this run"
+  },
+  {
+    "name": "drift_score",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Raw drift score (PSI for categorical, Wasserstein/KS statistic for numerical)"
+  },
+  {
+    "name": "drift_metric",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Statistical test used: PSI, KS, Wasserstein, etc."
+  },
+  {
+    "name": "threshold",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Threshold above which drift is considered detected"
+  },
+  {
+    "name": "reference_mean",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Mean of the feature in the reference (training) dataset — numerical only"
+  },
+  {
+    "name": "current_mean",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Mean of the feature in the current (inference) window — numerical only"
+  },
+  {
+    "name": "reference_std",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Std deviation in reference dataset — numerical only"
+  },
+  {
+    "name": "current_std",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Std deviation in current window — numerical only"
+  }
+]
