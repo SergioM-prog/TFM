@@ -13,9 +13,28 @@ datasets/impago_credito/df_completo_cr.csv
 datasets/paysim_fraud/paysim_clean_initial.csv
 
 # dbt
-03_dbt/target/
-03_dbt/dbt_packages/
-03_dbt/logs/
+data/transformation/target/
+data/transformation/dbt_packages/
+data/transformation/logs/
+
+# Model artifacts (large binaries — store in GCS/Artifact Registry)
+ml/*/artifacts/*.joblib
+ml/*/artifacts/*.pkl
+mlops/artifacts/
+
+# Vertex AI pipeline compiled YAML (generated)
+mlops/pipelines/*.yaml
+
+# Jupyter notebook checkpoints
+**/.ipynb_checkpoints/
+
+# Virtual environments
+**/venv/
+**/.venv/
+
+# impagos working data (large CSVs — keep out of git)
+impagos/*.csv
+impagos/artefactos_mlops/*.csv
 
 # Terraform — local state, provider cache and generated tfvars
 **/.terraform/

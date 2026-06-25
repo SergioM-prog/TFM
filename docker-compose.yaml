@@ -1,6 +1,6 @@
 services:
   db:
-    build: 01_DataBase
+    build: data/ingestion/local
     container_name: postgresdb_container
     env_file: .env
     restart: always
@@ -16,7 +16,7 @@ services:
       - db_data:/var/lib/postgresql/data
 
   data_pipeline:
-    build: 02_Scripts
+    build: data/ingestion
     container_name: data_pipeline_container
     env_file: .env
     depends_on:
@@ -27,7 +27,7 @@ services:
     command: sh -c "python ingest_data.py && python ingest_credit_data.py && python ingest_telco.py && python ingest_paysim.py"
 
   dbt:
-    build: 03_dbt
+    build: data/transformation
     container_name: dbt_container
     env_file: .env
     depends_on:
@@ -39,7 +39,7 @@ services:
   # de React en el puerto 8080 del host. No depende de la BD: hoy usa datos
   # mock; cuando exista la API se conectará vía VITE_API_BASE_URL en el build.
   frontend:
-    build: 04_Frontend
+    build: frontend
     container_name: mlops_frontend_container
     restart: unless-stopped
     ports:
@@ -50,7 +50,7 @@ services:
   # Ejecutar solo cuando quieras refrescar los datos desde la fuente:
   #   docker compose --profile download run --rm data_download
   data_download:
-    build: 02_Scripts
+    build: data/ingestion
     container_name: data_download_container
     env_file: .env
     profiles: ["download"]

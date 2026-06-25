@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-compile-pipeline:
+    name: Lint & Compile Vertex AI Pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mlops dependencies
+        run: pip install -r mlops/requirements.txt
+
+      - name: Compile training pipeline
+        run: |
+          cd mlops
+          python -m pipelines.training_pipeline --compile-only
+
+      - name: Compile monitoring pipeline
+        run: |
+          cd mlops
+          python -m pipelines.monitoring_pipeline --compile-only
+
+  lint-dbt:
+    name: Lint dbt models
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install dbt-core dbt-bigquery
+      - name: dbt parse (syntax check)
+        working-directory: data/transformation
+        run: dbt parse --profiles-dir . --target dev
+        env:
+          DBT_BIGQUERY_PROJECT: ${{ secrets.GCP_PROJECT_ID }}

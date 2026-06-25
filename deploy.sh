@@ -11,7 +11,7 @@ echo "========================================"
 echo ""
 read -p "Which environment do you want to deploy? (dev, prod): " ENV
 [ -z "${ENV:-}" ] && { echo "Error: you must specify an environment."; exit 1; }
-[ -d "infra/envs/$ENV" ] || { echo "Error: infra/envs/$ENV does not exist."; exit 1; }
+[ -d "infra/terraform/envs/$ENV" ] || { echo "Error: infra/terraform/envs/$ENV does not exist."; exit 1; }
 
 # --- Configuration from the active gcloud profile ---
 PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
@@ -63,7 +63,7 @@ echo "APIs enabled."
 echo ""
 echo ">>> PHASE 2: Generating terraform.tfvars..."
 for LAYER in 00_base 01_data; do
-  cat > "infra/envs/$ENV/$LAYER/terraform.tfvars" <<EOF
+  cat > "infra/terraform/envs/$ENV/$LAYER/terraform.tfvars" <<EOF
 project_id  = "$PROJECT_ID"
 region      = "$REGION"
 environment = "$ENV"
@@ -75,7 +75,7 @@ done
 # Helper: terraform apply for a layer with GCS backend
 apply_layer() {
   local layer="$1"
-  local dir="infra/envs/$ENV/$layer"
+  local dir="infra/terraform/envs/$ENV/$layer"
   echo ""
   echo ">>> Applying layer $layer ..."
   terraform -chdir="$dir" init -reconfigure -input=false \
@@ -98,7 +98,7 @@ apply_layer 00_base
 echo ""
 echo ">>> PHASE 4: Preparing and uploading data..."
 PY=python3; command -v python3 >/dev/null 2>&1 || PY=python
-"$PY" 02_Scripts/prepare_bq_data.py --datasets-dir datasets --out-dir build/bq
+"$PY" data/ingestion/prepare_bq_data.py --datasets-dir datasets --out-dir build/bq
 gsutil -m rsync -r build/bq "gs://$DATA_BUCKET/load"
 echo "Uploaded staged CSVs to gs://$DATA_BUCKET/load"
 
@@ -145,8 +145,8 @@ if [ "$ENV" = "dev" ]; then
   echo ""
   read -p "Run terraform destroy for dev? (destroy/no): " DESTROY
   if [ "$DESTROY" = "destroy" ]; then
-    terraform -chdir="infra/envs/$ENV/01_data" destroy -auto-approve
-    terraform -chdir="infra/envs/$ENV/00_base" destroy -auto-approve
+    terraform -chdir="infra/terraform/envs/$ENV/01_data" destroy -auto-approve
+    terraform -chdir="infra/terraform/envs/$ENV/00_base" destroy -auto-approve
     echo "Destroy complete."
   else
     echo "Destroy cancelled."
