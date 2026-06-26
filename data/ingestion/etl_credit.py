@@ -13,16 +13,20 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logger = logging.getLogger(__name__)
 
 PROJECT_ID = os.getenv("GCP_PROJECT_ID", "tfm-ms-497614")
-DATASET_ID = os.getenv("BQ_DATASET_ID", "credit_data")
-TABLE_ID = os.getenv("BQ_TABLE_ID", "loans")
+DATASET_ID = os.getenv("BQ_DATASET_ID", "impago_credito_ml")
+TABLE_ID   = os.getenv("BQ_TABLE_ID",   "df_modelado")
+SOURCE     = os.getenv("CREDIT_SOURCE", "")   # ruta local o GCS; vacío → GCS por defecto
 
 
 def main() -> None:
+    from .extractors.extract_credit import CREDIT_GCS_URI
+    source = SOURCE or CREDIT_GCS_URI
+
     t0 = time.time()
     total_rows = 0
     first_chunk = True
 
-    for chunk in extract_credit():
+    for chunk in extract_credit(source):
         transformed = transform_credit(chunk)
         disposition = "WRITE_TRUNCATE" if first_chunk else "WRITE_APPEND"
         load_to_bigquery(transformed, PROJECT_ID, DATASET_ID, TABLE_ID, disposition)

@@ -4,7 +4,6 @@ import logging
 import os
 from collections.abc import Generator
 
-import gcsfs
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -31,20 +30,33 @@ COLUMNS = [
 ]
 
 
-def extract_credit(gcs_uri: str = CREDIT_GCS_URI) -> Generator[pd.DataFrame, None, None]:
-    fs = gcsfs.GCSFileSystem()
-    gcs_path = gcs_uri.removeprefix("gs://")
-    if not fs.exists(gcs_path):
-        logger.warning("Credit file not found in GCS: %s — skipping", gcs_uri)
-        return
+def extract_credit(source: str = CREDIT_GCS_URI) -> Generator[pd.DataFrame, None, None]:
+    """
+    Lee el CSV de crédito en chunks. Acepta ruta GCS (gs://...) o ruta local.
+    """
+    is_gcs = source.startswith("gs://")
+
+    if is_gcs:
+        import gcsfs
+        fs = gcsfs.GCSFileSystem()
+        gcs_path = source.removeprefix("gs://")
+        if not fs.exists(gcs_path):
+            logger.warning("Credit file not found in GCS: %s — skipping", source)
+            return
+    else:
+        import os
+        if not os.path.exists(source):
+            logger.warning("Credit file not found locally: %s — skipping", source)
+            return
 
     reader = pd.read_csv(
-        gcs_uri,
+        source,
         sep=";",
         usecols=COLUMNS,
         dtype=str,
         keep_default_na=False,
         chunksize=CHUNK_SIZE,
+        encoding="utf-8-sig",
     )
     for i, chunk in enumerate(reader):
         logger.info("Extracted credit chunk %d (%d rows)", i + 1, len(chunk))
