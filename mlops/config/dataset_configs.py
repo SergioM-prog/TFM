@@ -9,6 +9,12 @@ Configs disponibles:
   IMPAGO_CREDITO   → raw_credit_data / df_modelado  (este TFM)
   TELCO_CHURN      → raw_telco_data  / df_modelado_telco
   PAYSIM_FRAUD     → raw_paysim_data / df_modelado_paysim
+
+Estrategia B de reentrenamiento (inherit_champion_params):
+  True  → retrain urgente por drift: hereda params del champion en Model Registry
+           (rápido, ~30 min, sin búsqueda)
+  False → retrain periódico planificado: búsqueda Bayesiana completa con Optuna
+           (lento, ~1-2 h, explora el espacio definido en HPSearchSpace)
 """
 from __future__ import annotations
 
@@ -21,12 +27,28 @@ from typing import List
 
 @dataclass
 class LGBMParams:
-    n_estimators: int    = 1000
-    learning_rate: float = 0.05
-    num_leaves: int      = 63
+    n_estimators: int      = 1000
+    learning_rate: float   = 0.05
+    num_leaves: int        = 63
     min_child_samples: int = 50
-    subsample: float     = 0.8
+    subsample: float       = 0.8
     colsample_bytree: float = 0.8
+
+
+# ── Espacio de búsqueda para HP tuning periódico (Optuna TPE) ─────────────────
+
+@dataclass
+class HPSearchSpace:
+    n_estimators_min: int      = 200
+    n_estimators_max: int      = 1500
+    learning_rate_min: float   = 0.01
+    learning_rate_max: float   = 0.30
+    num_leaves_min: int        = 20
+    num_leaves_max: int        = 200
+    min_child_samples_min: int = 20
+    min_child_samples_max: int = 200
+    # Nº de trials de Optuna; más trials = mejor resultado pero más tiempo
+    n_trials: int              = 30
 
 
 # ── Umbrales de detección de drift ────────────────────────────────────────────
@@ -75,8 +97,14 @@ class DatasetPipelineConfig:
     # ── Quality gate para registrar el modelo ─────────────────────────────────
     min_auc_threshold: float = 0.65
 
-    # ── Hiperparámetros ───────────────────────────────────────────────────────
-    lgbm: LGBMParams   = field(default_factory=LGBMParams)
+    # ── Hiperparámetros (valores de referencia / fallback) ────────────────────
+    lgbm: LGBMParams = field(default_factory=LGBMParams)
+
+    # ── Estrategia B: resolución de hiperparámetros en cada retrain ───────────
+    # True  → retrain urgente: hereda params del champion (drift detectado)
+    # False → retrain periódico: búsqueda Bayesiana completa con Optuna
+    inherit_champion_params: bool = True
+    hp_search: HPSearchSpace = field(default_factory=HPSearchSpace)
 
     # ── Drift detection ───────────────────────────────────────────────────────
     drift: DriftConfig = field(default_factory=DriftConfig)
@@ -87,8 +115,8 @@ class DatasetPipelineConfig:
     )
 
     # ── Recursos de entrenamiento ─────────────────────────────────────────────
-    train_machine_type: str    = "n1-standard-8"
-    train_accelerator: str     = "NVIDIA_TESLA_T4"
+    train_machine_type: str      = "n1-standard-8"
+    train_accelerator: str       = "NVIDIA_TESLA_T4"
     train_accelerator_count: int = 1
 
     # ── Serialización (para pasar la config como string a los pipelines KFP) ──
@@ -99,8 +127,9 @@ class DatasetPipelineConfig:
     @classmethod
     def from_json(cls, json_str: str) -> DatasetPipelineConfig:
         d = json.loads(json_str)
-        d["lgbm"]  = LGBMParams(**d["lgbm"])
-        d["drift"] = DriftConfig(**d["drift"])
+        d["lgbm"]      = LGBMParams(**d["lgbm"])
+        d["drift"]     = DriftConfig(**d["drift"])
+        d["hp_search"] = HPSearchSpace(**d.get("hp_search", {}))
         return cls(**d)
 
 
@@ -121,9 +150,11 @@ IMPAGO_CREDITO = DatasetPipelineConfig(
         "grado_riesgo",
         "tipo_vivienda",
     ],
-    min_auc_threshold = 0.65,
-    lgbm  = LGBMParams(n_estimators=1000, learning_rate=0.05, num_leaves=63),
-    drift = DriftConfig(drift_share_threshold=0.30, min_new_rows=5_000),
+    min_auc_threshold       = 0.65,
+    lgbm                    = LGBMParams(n_estimators=1000, learning_rate=0.05, num_leaves=63),
+    inherit_champion_params = True,
+    hp_search               = HPSearchSpace(n_trials=30),
+    drift                   = DriftConfig(drift_share_threshold=0.30, min_new_rows=5_000),
 )
 
 TELCO_CHURN = DatasetPipelineConfig(
@@ -136,8 +167,12 @@ TELCO_CHURN = DatasetPipelineConfig(
         "gender", "InternetService", "Contract",
         "PaymentMethod", "MultipleLines",
     ],
-    min_auc_threshold = 0.70,
-    lgbm  = LGBMParams(n_estimators=500, learning_rate=0.05, num_leaves=31),
+    min_auc_threshold       = 0.70,
+    lgbm                    = LGBMParams(n_estimators=500, learning_rate=0.05, num_leaves=31),
+    inherit_champion_params = True,
+    hp_search               = HPSearchSpace(
+        n_estimators_max=800, num_leaves_max=100, n_trials=25
+    ),
     drift = DriftConfig(drift_share_threshold=0.25, min_new_rows=1_000),
 )
 
@@ -149,7 +184,11 @@ PAYSIM_FRAUD = DatasetPipelineConfig(
     model_display_name = "paysim-fraud-lgbm",
     cat_cols           = ["type"],
     min_auc_threshold  = 0.90,
-    lgbm  = LGBMParams(n_estimators=1000, learning_rate=0.03, num_leaves=127),
+    lgbm               = LGBMParams(n_estimators=1000, learning_rate=0.03, num_leaves=127),
+    inherit_champion_params = True,
+    hp_search               = HPSearchSpace(
+        num_leaves_min=64, num_leaves_max=300, n_trials=40
+    ),
     drift = DriftConfig(drift_share_threshold=0.20, min_new_rows=10_000),
 )
 

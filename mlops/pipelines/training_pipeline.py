@@ -76,15 +76,22 @@ def training_pipeline(
         random_state    = cfg["random_state"],
     )
 
-    # ── Paso 4: Entrenar LightGBM ─────────────────────────────────────────────
+    # ── Paso 4: Entrenar LightGBM (Estrategia B) ─────────────────────────────
+    # inherit_champion_params=True  → hereda params del champion (drift, urgente)
+    # inherit_champion_params=False → búsqueda Optuna completa (retrain periódico)
     lgbm = cfg["lgbm"]
     train_task = train_lightgbm(
-        train_data    = preprocess_task.outputs["train_data"],
-        target_col    = cfg["target_col"],
-        n_estimators  = lgbm["n_estimators"],
-        learning_rate = lgbm["learning_rate"],
-        num_leaves    = lgbm["num_leaves"],
-        random_state  = cfg["random_state"],
+        train_data              = preprocess_task.outputs["train_data"],
+        target_col              = cfg["target_col"],
+        n_estimators            = lgbm["n_estimators"],
+        learning_rate           = lgbm["learning_rate"],
+        num_leaves              = lgbm["num_leaves"],
+        random_state            = cfg["random_state"],
+        inherit_champion_params = cfg.get("inherit_champion_params", True),
+        model_display_name      = cfg["model_display_name"],
+        project_id              = project_id,
+        region                  = region,
+        config_json             = config_json,
     )
     train_task.set_accelerator_type(cfg["train_accelerator"]).set_accelerator_limit(
         cfg["train_accelerator_count"]

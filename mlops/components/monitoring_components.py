@@ -285,6 +285,12 @@ def decide_and_trigger_retrain(
     print(f"Drift supera el umbral ({share_drifted:.0%} >= {threshold:.0%}). "
           "Lanzando pipeline de reentrenamiento...")
 
+    # Estrategia B: retrain por drift siempre hereda params del champion
+    # (respuesta rápida; el retrain periódico planificado hace la búsqueda completa)
+    retrain_config = json.loads(config_json)
+    retrain_config["inherit_champion_params"] = True
+    retrain_config_json = json.dumps(retrain_config)
+
     # Descargar YAML del pipeline desde GCS
     bkt_name, blob_path = pipeline_yaml_gcs_uri.replace("gs://", "").split("/", 1)
     gcs    = storage.Client(project=project_id)
@@ -296,17 +302,17 @@ def decide_and_trigger_retrain(
     aiplatform.init(project=project_id, location=region)
 
     job = aiplatform.PipelineJob(
-        display_name   = f"{d['name']}-retrain-{datetime.now().strftime('%Y%m%d-%H%M')}",
+        display_name   = f"{d['name']}-retrain-drift-{datetime.now().strftime('%Y%m%d-%H%M')}",
         template_path  = local_yaml,
         pipeline_root  = pipeline_root,
         parameter_values = {
-            "project_id":   project_id,
-            "region":       region,
+            "project_id":    project_id,
+            "region":        region,
             "pipeline_root": pipeline_root,
-            "config_json":  config_json,   # la config completa viaja con el job
+            "config_json":   retrain_config_json,  # inherit_champion_params=True forzado
         },
-        enable_caching = False,   # reentrenamiento forzado, sin cache
+        enable_caching = False,
     )
     job.submit()
-    print(f"Pipeline de reentrenamiento lanzado: {job.resource_name}")
+    print(f"Pipeline de reentrenamiento (inherit params) lanzado: {job.resource_name}")
     return "retrain"

@@ -130,53 +130,183 @@ def preprocess_and_split(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["lightgbm>=4.4", "pyarrow>=15.0"],
+    packages_to_install=[
+        "lightgbm>=4.4",
+        "optuna>=3.6",
+        "pyarrow>=15.0",
+        "google-cloud-aiplatform>=1.60",
+        "google-cloud-storage>=2.16",
+    ],
 )
 def train_lightgbm(
     train_data: Input[Dataset],
     target_col: str,
+    # Valores de referencia: usados como fallback cuando no hay champion
     n_estimators: int,
     learning_rate: float,
     num_leaves: int,
     random_state: int,
+    # Estrategia B
+    inherit_champion_params: bool,
+    model_display_name: str,
+    project_id: str,
+    region: str,
+    config_json: str,
     model_artifact: Output[Model],
 ) -> None:
     """
-    Entrena LightGBM con early stopping sobre un split de validación interno.
-    Serializa el modelo entrenado como artefacto.
+    Entrena LightGBM con Estrategia B de hiperparámetros:
+
+    inherit_champion_params=True  → retrain urgente (drift detectado):
+        Lee los parámetros del modelo champion en Vertex AI Model Registry.
+        Si no existe champion, usa los valores de referencia de la config.
+        Tiempo estimado: 30-60 min.
+
+    inherit_champion_params=False → retrain periódico planificado:
+        Búsqueda Bayesiana completa con Optuna TPE sobre el espacio definido
+        en HPSearchSpace. Tiempo estimado: 1-2 h según n_trials.
+
+    En ambos casos guarda lgbm_params.json en el artifact dir para que
+    el siguiente retrain pueda leer los parámetros usados.
     """
+    import json
     import pandas as pd
     import joblib
     import lightgbm as lgb
     from pathlib import Path
     from sklearn.model_selection import train_test_split
+    from sklearn.metrics import roc_auc_score
 
     df = pd.read_parquet(train_data.path)
-    X = df.drop(columns=[target_col]).values
-    y = df[target_col].values
+    X_all = df.drop(columns=[target_col]).values
+    y_all = df[target_col].values
 
-    neg = (y == 0).sum()
-    pos = (y == 1).sum()
+    neg = (y_all == 0).sum()
+    pos = (y_all == 1).sum()
     scale_pos_weight = neg / pos
-    print(f"scale_pos_weight: {scale_pos_weight:.2f}")
+    print(f"Distribución: {neg:,} negativos / {pos:,} positivos  (spw={scale_pos_weight:.2f})")
 
     X_tr, X_val, y_tr, y_val = train_test_split(
-        X, y, test_size=0.15, stratify=y, random_state=random_state
+        X_all, y_all, test_size=0.15, stratify=y_all, random_state=random_state
     )
 
+    # ── Resolución de hiperparámetros ─────────────────────────────────────────
+    res_n_est  = n_estimators
+    res_lr     = learning_rate
+    res_leaves = num_leaves
+    res_mcs    = 50
+    param_source = "config_fallback"
+
+    if inherit_champion_params:
+        # Intentar heredar params del champion en Model Registry
+        try:
+            from google.cloud import aiplatform, storage as gcs_storage
+            aiplatform.init(project=project_id, location=region)
+            all_versions = aiplatform.Model.list(
+                filter=f'display_name="{model_display_name}"',
+                project=project_id,
+                location=region,
+            )
+            champion = None
+            for m in all_versions:
+                if "champion" in (m.version_aliases or []):
+                    champion = m
+                    break
+
+            if champion is not None:
+                artifact_uri = champion.artifact_uri   # gs://bucket/prefix
+                bucket_name, blob_prefix = artifact_uri.replace("gs://", "").split("/", 1)
+                params_blob = (
+                    gcs_storage.Client(project=project_id)
+                    .bucket(bucket_name)
+                    .blob(f"{blob_prefix}/lgbm_params.json")
+                )
+                if params_blob.exists():
+                    saved = json.loads(params_blob.download_as_text())
+                    res_n_est  = saved["n_estimators"]
+                    res_lr     = saved["learning_rate"]
+                    res_leaves = saved["num_leaves"]
+                    res_mcs    = saved.get("min_child_samples", 50)
+                    param_source = "champion"
+                    print(f"[INHERIT] Params del champion '{model_display_name}':")
+                    print(f"  n_estimators={res_n_est}, lr={res_lr:.4f}, "
+                          f"num_leaves={res_leaves}, min_child_samples={res_mcs}")
+                else:
+                    print("[INHERIT] Champion existe pero sin lgbm_params.json → usando config")
+            else:
+                print(f"[INHERIT] Sin champion para '{model_display_name}' → usando config")
+        except Exception as exc:
+            print(f"[INHERIT] Error leyendo champion ({exc}) → usando config")
+
+    else:
+        # Búsqueda Bayesiana completa con Optuna TPE
+        import optuna
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+
+        hp = json.loads(config_json).get("hp_search", {})
+        n_trials  = hp.get("n_trials", 30)
+        n_est_min = hp.get("n_estimators_min", 200)
+        n_est_max = hp.get("n_estimators_max", 1500)
+        lr_min    = hp.get("learning_rate_min", 0.01)
+        lr_max    = hp.get("learning_rate_max", 0.30)
+        nl_min    = hp.get("num_leaves_min", 20)
+        nl_max    = hp.get("num_leaves_max", 200)
+        mcs_min   = hp.get("min_child_samples_min", 20)
+        mcs_max   = hp.get("min_child_samples_max", 200)
+
+        print(f"[HP SEARCH] Búsqueda Optuna TPE: {n_trials} trials")
+
+        def objective(trial):
+            mdl = lgb.LGBMClassifier(
+                n_estimators      = trial.suggest_int("n_estimators", n_est_min, n_est_max),
+                learning_rate     = trial.suggest_float("learning_rate", lr_min, lr_max, log=True),
+                num_leaves        = trial.suggest_int("num_leaves", nl_min, nl_max),
+                min_child_samples = trial.suggest_int("min_child_samples", mcs_min, mcs_max),
+                subsample         = 0.8,
+                colsample_bytree  = 0.8,
+                scale_pos_weight  = scale_pos_weight,
+                random_state      = random_state,
+                n_jobs            = -1,
+                verbose           = -1,
+            )
+            mdl.fit(
+                X_tr, y_tr,
+                eval_set=[(X_val, y_val)],
+                callbacks=[lgb.early_stopping(50, verbose=False)],
+            )
+            return roc_auc_score(y_val, mdl.predict_proba(X_val)[:, 1])
+
+        study = optuna.create_study(
+            direction="maximize",
+            sampler=optuna.samplers.TPESampler(seed=random_state),
+        )
+        study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
+
+        best = study.best_params
+        res_n_est  = best["n_estimators"]
+        res_lr     = best["learning_rate"]
+        res_leaves = best["num_leaves"]
+        res_mcs    = best["min_child_samples"]
+        param_source = f"optuna_auc_{study.best_value:.4f}_{n_trials}trials"
+
+        print(f"[HP SEARCH] Mejor AUC={study.best_value:.4f}")
+        print(f"  n_estimators={res_n_est}, lr={res_lr:.4f}, "
+              f"num_leaves={res_leaves}, min_child_samples={res_mcs}")
+
+    # ── Entrenamiento final ───────────────────────────────────────────────────
+    print(f"\n[TRAIN] Fuente de params: {param_source}")
     model = lgb.LGBMClassifier(
-        n_estimators=n_estimators,
-        learning_rate=learning_rate,
-        num_leaves=num_leaves,
-        min_child_samples=50,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        scale_pos_weight=scale_pos_weight,
-        random_state=random_state,
-        n_jobs=-1,
-        verbose=-1,
+        n_estimators      = res_n_est,
+        learning_rate     = res_lr,
+        num_leaves        = res_leaves,
+        min_child_samples = res_mcs,
+        subsample         = 0.8,
+        colsample_bytree  = 0.8,
+        scale_pos_weight  = scale_pos_weight,
+        random_state      = random_state,
+        n_jobs            = -1,
+        verbose           = -1,
     )
-
     model.fit(
         X_tr, y_tr,
         eval_set=[(X_val, y_val)],
@@ -187,9 +317,21 @@ def train_lightgbm(
     )
     print(f"Árboles entrenados: {model.best_iteration_}")
 
+    # ── Persistir artefactos ──────────────────────────────────────────────────
     out_dir = Path(model_artifact.path)
     out_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, out_dir / "model.pkl")
+
+    # Guardar los params resueltos para que el próximo retrain pueda heredarlos
+    resolved_params = {
+        "n_estimators":      res_n_est,
+        "learning_rate":     res_lr,
+        "num_leaves":        res_leaves,
+        "min_child_samples": res_mcs,
+        "param_source":      param_source,
+    }
+    (out_dir / "lgbm_params.json").write_text(json.dumps(resolved_params, indent=2))
+    print(f"Params guardados en artifact dir para herencia futura")
 
 
 @component(base_image=_BASE_IMAGE, packages_to_install=["lightgbm>=4.4", "pyarrow>=15.0"])
