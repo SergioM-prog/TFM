@@ -28,14 +28,14 @@ echo ">>> PREFLIGHT: checking dependencies..."
 
 # --- 1) Required binaries -----------------------------------------------------
 require_cmd bash      "It ships with Git Bash on Windows: https://git-scm.com/download/win"
-require_cmd gcloud    "Install the Google Cloud SDK (provides gcloud, gsutil, bq): https://cloud.google.com/sdk/docs/install"
-require_cmd gsutil    "Install the Google Cloud SDK (provides gcloud, gsutil, bq): https://cloud.google.com/sdk/docs/install"
-require_cmd bq        "Install the Google Cloud SDK (provides gcloud, gsutil, bq): https://cloud.google.com/sdk/docs/install"
+require_cmd gcloud    "Install the Google Cloud SDK (provides gcloud, gsutil): https://cloud.google.com/sdk/docs/install"
+require_cmd gsutil    "Install the Google Cloud SDK (provides gcloud, gsutil): https://cloud.google.com/sdk/docs/install"
 require_cmd terraform "Install Terraform: https://developer.hashicorp.com/terraform/install"
 
 # --- 2) A real Python interpreter (NOT the Microsoft Store shim) --------------
 # On Windows the App Execution Alias under WindowsApps is not a real Python and
-# breaks the Cloud SDK (e.g. "python3.13: command not found" from gsutil).
+# breaks the Cloud SDK (e.g. gsutil). The ETL itself builds and runs in Cloud
+# Build / Cloud Run, so Python is only needed here so gsutil works.
 PY=""
 PY_SHIM_ONLY=0
 for cand in python3 python; do
@@ -53,28 +53,21 @@ if [ -z "$PY" ]; then
   if [ "$PY_SHIM_ONLY" -eq 1 ]; then
     fail "Only the Microsoft Store Python shim (under WindowsApps) was found; it is not a real interpreter. Install a real Python from https://www.python.org/downloads/ and make sure it is on PATH ahead of WindowsApps."
   else
-    fail "No Python interpreter found. Install Python 3 from https://www.python.org/downloads/ (or your package manager) so 'python'/'python3' is on PATH."
+    fail "No Python interpreter found. Install Python 3 from https://www.python.org/downloads/ (or your package manager) so 'python'/'python3' is on PATH (gsutil needs it)."
   fi
 else
-  # Point the Cloud SDK at the real interpreter so gcloud/gsutil/bq use it.
+  # Point the Cloud SDK at the real interpreter so gcloud/gsutil use it.
   export CLOUDSDK_PYTHON="$(command -v "$PY")"
 fi
 
-# --- 3) pandas (used by the data-prep script in PHASE 4) ----------------------
-if [ -n "$PY" ]; then
-  if ! "$PY" -c "import pandas" >/dev/null 2>&1; then
-    fail "Python package 'pandas' is not available for '$PY'. Install it with: $PY -m pip install pandas"
-  fi
-fi
-
-# --- 4) gcloud authentication (active account for gcloud/gsutil/bq) -----------
+# --- 3) gcloud authentication (active account for gcloud/gsutil) --------------
 if command -v gcloud >/dev/null 2>&1; then
   if [ -z "$(gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null)" ]; then
     fail "No active gcloud account. Run: gcloud auth login"
   fi
 fi
 
-# --- 5) Application Default Credentials (used by Terraform's GCS backend) -----
+# --- 4) Application Default Credentials (used by Terraform's GCS backend) -----
 # gcloud/gsutil use the user OAuth login; Terraform's google provider + GCS
 # backend use ADC, which are configured separately.
 adc_found=0
@@ -89,8 +82,9 @@ if [ "$adc_found" -eq 0 ]; then
   fail "No Application Default Credentials (ADC) found for Terraform. Run: gcloud auth application-default login  (optionally: gcloud auth application-default set-quota-project <PROJECT_ID>)"
 fi
 
-# --- 6) datasets/ directory at repo root (used by PHASE 4) --------------------
+# --- 5) datasets/ and ETL build context exist --------------------------------
 [ -d datasets ] || fail "Missing 'datasets/' directory. Run deploy.sh from the repository root where 'datasets/' lives."
+[ -f data/ingestion/Dockerfile ] || fail "Missing 'data/ingestion/Dockerfile'. Run deploy.sh from the repository root."
 
 # --- Report ------------------------------------------------------------------
 if [ "${#PREFLIGHT_ERRORS[@]}" -gt 0 ]; then
@@ -109,7 +103,7 @@ echo "Preflight OK."
 
 echo ""
 echo "========================================"
-echo "  TFM-IA-DATA — BigQuery raw layer"
+echo "  TFM-IA-DATA — ETL on Cloud Run"
 echo "  Cloud deployment"
 echo "========================================"
 echo ""
@@ -128,17 +122,34 @@ if [ -z "$REGION" ] || [ "$REGION" = "(unset)" ]; then
 fi
 
 STATE_BUCKET="${PROJECT_ID}-tfstate"
-DATA_BUCKET="${PROJECT_ID}-${APP_NAME}-data-${ENV}"
+RAW_BUCKET="${PROJECT_ID}-raw-data-bucket-${ENV}"
+REPO="${APP_NAME}-etl-${ENV}"
+IMAGE_TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
+IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/etl:${IMAGE_TAG}"
 
 echo ""
 echo "Environment  : $ENV"
 echo "Project      : $PROJECT_ID"
 echo "Region       : $REGION"
 echo "State bucket : gs://$STATE_BUCKET"
-echo "Data bucket  : gs://$DATA_BUCKET"
+echo "Raw bucket   : gs://$RAW_BUCKET"
+echo "Image        : $IMAGE_URI"
 echo ""
 read -p "Continue with this deployment? (yes/no): " CONFIRM
 [ "$CONFIRM" = "yes" ] || { echo "Cancelled."; exit 1; }
+
+# Helper: terraform apply for a layer with GCS backend
+apply_layer() {
+  local layer="$1"
+  local dir="infra/terraform/envs/$ENV/$layer"
+  echo ""
+  echo ">>> Applying layer $layer ..."
+  terraform -chdir="$dir" init -reconfigure -input=false \
+    -backend-config="bucket=$STATE_BUCKET" \
+    -backend-config="prefix=tfstate/$ENV/$layer"
+  terraform -chdir="$dir" validate
+  terraform -chdir="$dir" apply -auto-approve
+}
 
 # =============================================================================
 # PHASE 0 — Remote state bucket (idempotent)
@@ -158,89 +169,95 @@ fi
 # =============================================================================
 echo ""
 echo ">>> PHASE 1: Enabling GCP APIs..."
-gcloud services enable bigquery.googleapis.com storage.googleapis.com --project="$PROJECT_ID"
+gcloud services enable \
+  bigquery.googleapis.com \
+  storage.googleapis.com \
+  artifactregistry.googleapis.com \
+  cloudbuild.googleapis.com \
+  run.googleapis.com \
+  --project="$PROJECT_ID"
 echo "APIs enabled."
 
 # =============================================================================
-# PHASE 2 — Generate terraform.tfvars per layer
+# PHASE 2 — Base layer (buckets, Artifact Registry repo, runtime SA)
 # =============================================================================
 echo ""
-echo ">>> PHASE 2: Generating terraform.tfvars..."
-for LAYER in 00_base 01_data; do
-  cat > "infra/terraform/envs/$ENV/$LAYER/terraform.tfvars" <<EOF
+echo ">>> PHASE 2: Base infrastructure..."
+cat > "infra/terraform/envs/$ENV/00_base/terraform.tfvars" <<EOF
+project_id  = "$PROJECT_ID"
+region      = "$REGION"
+environment = "$ENV"
+EOF
+apply_layer 00_base
+
+# =============================================================================
+# PHASE 3 — Build and push the ETL image to Artifact Registry
+# =============================================================================
+echo ""
+echo ">>> PHASE 3: Building and pushing the ETL image..."
+echo "  (Cloud Build pushes to Artifact Registry; if it fails on permissions,"
+echo "   grant the Cloud Build service account roles/artifactregistry.writer.)"
+gcloud builds submit data/ingestion \
+  --tag "$IMAGE_URI" \
+  --project "$PROJECT_ID"
+echo "Pushed $IMAGE_URI"
+
+# =============================================================================
+# PHASE 4 — Upload source CSVs from datasets/ to the raw bucket (idempotent)
+# =============================================================================
+# Maps each local dataset file to the GCS prefix its extractor reads from.
+# Football is intentionally excluded (no model trained on it). Missing files are
+# skipped (the large credit/paysim CSVs are gitignored): the matching ETL job
+# then exits cleanly when the source is absent.
+echo ""
+echo ">>> PHASE 4: Uploading source CSVs to gs://$RAW_BUCKET ..."
+UPLOADS=(
+  "credit:datasets/credito_impago/df_completo_cr.csv:credit_data"
+  "telco:datasets/telco_churn/WA_Fn-UseC_-Telco-Customer-Churn.csv:telco_data"
+  "paysim:datasets/paysim_fraud/PS_20174392719_1491204439457_log.csv:paysim_data"
+)
+for entry in "${UPLOADS[@]}"; do
+  IFS=":" read -r THEME LOCAL PREFIX <<< "$entry"
+  if [ -f "$LOCAL" ]; then
+    echo "  uploading $THEME: $LOCAL -> gs://$RAW_BUCKET/$PREFIX/"
+    gsutil -m cp "$LOCAL" "gs://$RAW_BUCKET/$PREFIX/"
+  else
+    echo "  skip $THEME: $LOCAL not present locally"
+  fi
+done
+echo "Source upload complete."
+
+# =============================================================================
+# PHASE 5 — Data layer (datasets, tables, Cloud Run Jobs)
+# =============================================================================
+echo ""
+echo ">>> PHASE 5: BigQuery datasets/tables and Cloud Run Jobs..."
+cat > "infra/terraform/envs/$ENV/01_data/terraform.tfvars" <<EOF
 project_id  = "$PROJECT_ID"
 region      = "$REGION"
 environment = "$ENV"
 app_name    = "$APP_NAME"
+image_uri   = "$IMAGE_URI"
 EOF
-  echo "  wrote infra/envs/$ENV/$LAYER/terraform.tfvars"
-done
-
-# Helper: terraform apply for a layer with GCS backend
-apply_layer() {
-  local layer="$1"
-  local dir="infra/terraform/envs/$ENV/$layer"
-  echo ""
-  echo ">>> Applying layer $layer ..."
-  terraform -chdir="$dir" init -reconfigure -input=false \
-    -backend-config="bucket=$STATE_BUCKET" \
-    -backend-config="prefix=tfstate/$ENV/$layer"
-  terraform -chdir="$dir" validate
-  terraform -chdir="$dir" apply -auto-approve
-}
-
-# =============================================================================
-# PHASE 3 — Base layer (ingestion bucket)
-# =============================================================================
-echo ""
-echo ">>> PHASE 3: Base infrastructure..."
-apply_layer 00_base
-
-# =============================================================================
-# PHASE 4 — Prepare + upload load-ready CSVs to GCS (idempotent)
-# =============================================================================
-echo ""
-echo ">>> PHASE 4: Preparing and uploading data..."
-# PY was resolved during preflight to a real Python interpreter.
-"$PY" data/ingestion/prepare_bq_data.py --datasets-dir datasets --out-dir build/bq
-gsutil -m rsync -r build/bq "gs://$DATA_BUCKET/load"
-echo "Uploaded staged CSVs to gs://$DATA_BUCKET/load"
-
-# =============================================================================
-# PHASE 5 — Data layer (datasets + tables)
-# =============================================================================
-echo ""
-echo ">>> PHASE 5: BigQuery datasets and tables..."
 apply_layer 01_data
 
 # =============================================================================
-# PHASE 6 — Load data into BigQuery (idempotent: --replace)
+# PHASE 6 — Execute the ETL jobs (optional)
 # =============================================================================
 echo ""
-echo ">>> PHASE 6: Loading data into BigQuery..."
-
-# table_id : dataset : staged_csv_basename
-LOADS=(
-  "raw_matches:raw_football_data:raw_matches.csv"
-  "raw_standings:raw_football_data:raw_standings.csv"
-  "raw_loans:raw_credit_data:raw_loans.csv"
-  "diccionario_impago_credito:raw_credit_data:diccionario_impago_credito.csv"
-  "raw_telco_customers:raw_telco_data:raw_telco_customers.csv"
-  "raw_paysim_transactions:raw_paysim_data:raw_paysim_transactions.csv"
-)
-
-for entry in "${LOADS[@]}"; do
-  IFS=":" read -r TABLE DATASET CSV <<< "$entry"
-  if gsutil -q stat "gs://$DATA_BUCKET/load/$CSV"; then
-    echo "  loading ${DATASET}.${TABLE} from $CSV ..."
-    bq load --replace --source_format=CSV --skip_leading_rows=1 \
-      --project_id="$PROJECT_ID" \
-      "${DATASET}.${TABLE}" "gs://$DATA_BUCKET/load/$CSV"
-  else
-    echo "  skip ${DATASET}.${TABLE}: gs://$DATA_BUCKET/load/$CSV not present"
-  fi
-done
-echo "Data load complete."
+read -p "Run the ETL Cloud Run jobs now? (yes/no): " RUN_JOBS
+if [ "$RUN_JOBS" = "yes" ]; then
+  for THEME in credit paysim telco; do
+    JOB="etl-${THEME}-${ENV}"
+    echo "  executing $JOB ..."
+    gcloud run jobs execute "$JOB" --region "$REGION" --project "$PROJECT_ID"
+  done
+  echo "Jobs started. Check progress in the Cloud Run console or with:"
+  echo "  gcloud run jobs executions list --region $REGION --project $PROJECT_ID"
+else
+  echo "Skipped job execution. Run a job later with:"
+  echo "  gcloud run jobs execute etl-<theme>-$ENV --region $REGION --project $PROJECT_ID"
+fi
 
 # =============================================================================
 # OPTIONAL DESTROY — dev only
