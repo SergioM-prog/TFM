@@ -8,3 +8,12 @@ output "datasets" {
     module.ml_monitoring.dataset_id
   ]
 }
+
+output "etl_jobs" {
+  description = "Created ETL Cloud Run Job names."
+  value = [
+    module.etl_job_credit.name,
+    module.etl_job_paysim.name,
+    module.etl_job_telco.name
+  ]
+}
