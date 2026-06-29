@@ -5,8 +5,15 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: true, // accesible desde la red / contenedor en desarrollo
+    host: true,
     port: 5173,
+    proxy: {
+      // Reenvía /api/* al backend FastAPI en dev
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+    },
   },
   preview: {
     host: true,
