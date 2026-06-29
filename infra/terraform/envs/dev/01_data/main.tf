@@ -2,6 +2,10 @@ locals {
   bq_location  = var.bq_location != "" ? var.bq_location : var.region
   is_dev       = var.environment == "dev"
   common_label = { app = var.app_name, env = var.environment, layer = "data" }
+
+  # Deterministic references to 00_base resources (keeps layers decoupled).
+  raw_bucket_name     = "${var.project_id}-raw-data-bucket-${var.environment}"
+  etl_runner_sa_email = "etl-runner-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
 }
 
 # ---- Datasets (one per theme) ----
@@ -116,4 +120,90 @@ module "tbl_data_drift" {
   schema_file         = "data_drift.json"
   deletion_protection = !local.is_dev
   labels              = local.common_label
+}
+
+# ---- ETL Cloud Run Jobs (one image, one job per dataset) ----
+
+module "etl_job_credit" {
+  source              = "../../../modules/cloud_run_job"
+  project_id          = var.project_id
+  location            = var.region
+  name                = "etl-credit-${var.environment}"
+  image               = var.image_uri
+  args                = ["--dataset", "credit"]
+  service_account     = local.etl_runner_sa_email
+  cpu                 = "4"
+  memory              = "16Gi"
+  timeout             = "600s"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+  env = {
+    GCP_PROJECT_ID = var.project_id
+    GCS_BUCKET     = local.raw_bucket_name
+    BQ_DATASET_ID  = "credit_data"
+    BQ_TABLE_ID    = "loans"
+  }
+  depends_on = [module.tbl_loans]
+}
+
+module "etl_job_paysim" {
+  source              = "../../../modules/cloud_run_job"
+  project_id          = var.project_id
+  location            = var.region
+  name                = "etl-paysim-${var.environment}"
+  image               = var.image_uri
+  args                = ["--dataset", "paysim"]
+  service_account     = local.etl_runner_sa_email
+  cpu                 = "2"
+  memory              = "4Gi"
+  timeout             = "300s"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+  env = {
+    GCP_PROJECT_ID = var.project_id
+    GCS_BUCKET     = local.raw_bucket_name
+    BQ_DATASET_ID  = "paysim_data"
+    BQ_TABLE_ID    = "paysim_transactions"
+  }
+  depends_on = [module.tbl_paysim]
+}
+
+module "etl_job_telco" {
+  source              = "../../../modules/cloud_run_job"
+  project_id          = var.project_id
+  location            = var.region
+  name                = "etl-telco-${var.environment}"
+  image               = var.image_uri
+  args                = ["--dataset", "telco"]
+  service_account     = local.etl_runner_sa_email
+  cpu                 = "1"
+  memory              = "1Gi"
+  timeout             = "180s"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+  env = {
+    GCP_PROJECT_ID = var.project_id
+    GCS_BUCKET     = local.raw_bucket_name
+    BQ_DATASET_ID  = "telco_data"
+    BQ_TABLE_ID    = "telco_customers"
+  }
+  depends_on = [module.tbl_telco]
+}
+
+# ---- Frontend Cloud Run Service (public; mock data for now) ----
+
+module "frontend_service" {
+  source                = "../../../modules/cloud_run_service"
+  project_id            = var.project_id
+  location              = var.region
+  name                  = "frontend-${var.environment}"
+  image                 = var.frontend_image_uri
+  container_port        = 80
+  cpu                   = "1"
+  memory                = "512Mi"
+  min_instances         = 0
+  max_instances         = 2
+  allow_unauthenticated = true
+  deletion_protection   = !local.is_dev
+  labels                = local.common_label
 }

@@ -1,11 +1,5 @@
 google-cloud-bigquery==3.11.0
 gcsfs==2024.2.0
-google-cloud-bigquery-storage==2.22.0
 pandas==3.0.3
-pandas-gbq==0.35.0
+numpy>=1.26
 pyarrow==14.0.0
-db-dtypes==1.2.0
-python-dotenv==1.0.0
-kaggle==2.2.0
-sqlalchemy==2.0.50
-psycopg2-binary==2.9.12

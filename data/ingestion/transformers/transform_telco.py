@@ -26,6 +26,12 @@ def transform_telco(df: pd.DataFrame) -> pd.DataFrame:
     tenure_zero_mask = df["TotalCharges"].isna() & (df["tenure"].astype(str) == "0")
     df.loc[tenure_zero_mask, "TotalCharges"] = 0.0
 
+    # Type numeric columns as in the training cleaning (tenure/SeniorCitizen are
+    # whole numbers; MonthlyCharges/TotalCharges are continuous).
+    df["tenure"] = pd.to_numeric(df["tenure"], errors="coerce").astype("Int64")
+    df["SeniorCitizen"] = pd.to_numeric(df["SeniorCitizen"], errors="coerce").astype("Int64")
+    df["MonthlyCharges"] = pd.to_numeric(df["MonthlyCharges"], errors="coerce")
+
     df = df.drop_duplicates().reset_index(drop=True)
     df = df.reindex(columns=BQ_COLUMNS)
     logger.info("Transformed %d telco rows", len(df))
