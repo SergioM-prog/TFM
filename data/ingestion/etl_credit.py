@@ -19,23 +19,18 @@ TABLE_ID = os.getenv("BQ_TABLE_ID", "loans")
 
 def main() -> None:
     t0 = time.time()
-    total_rows = 0
-    first_chunk = True
 
-    for chunk in extract_credit():
-        transformed = transform_credit(chunk)
-        disposition = "WRITE_TRUNCATE" if first_chunk else "WRITE_APPEND"
-        load_to_bigquery(transformed, PROJECT_ID, DATASET_ID, TABLE_ID, disposition)
-        total_rows += len(transformed)
-        first_chunk = False
-
-    if total_rows == 0:
-        logger.warning("No rows loaded — source file may be absent")
+    df = extract_credit()
+    if df is None or df.empty:
+        logger.warning("No credit data — source file may be absent")
         sys.exit(0)
 
+    transformed = transform_credit(df)
+    load_to_bigquery(transformed, PROJECT_ID, DATASET_ID, TABLE_ID, "WRITE_TRUNCATE")
+
     logger.info(
-        "Done. Total %d rows → %s.%s.%s in %.1fs",
-        total_rows, PROJECT_ID, DATASET_ID, TABLE_ID, time.time() - t0,
+        "Done. %d rows → %s.%s.%s in %.1fs",
+        len(transformed), PROJECT_ID, DATASET_ID, TABLE_ID, time.time() - t0,
     )
 
 
