@@ -9,7 +9,8 @@ __pycache__/
 data/raw/Datasets/impago_credito/df_completo_cr.csv
 
 # Unified datasets — large raw files (kept out of git)
-datasets/impago_credito/df_completo_cr.csv
+datasets/credito_impago/df_completo_cr.csv
+datasets/paysim_fraud/PS_20174392719_1491204439457_log.csv
 datasets/paysim_fraud/paysim_clean_initial.csv
 
 # dbt
