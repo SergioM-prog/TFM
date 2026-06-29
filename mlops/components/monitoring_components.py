@@ -301,15 +301,35 @@ def decide_and_trigger_retrain(
 
     aiplatform.init(project=project_id, location=region)
 
+    # Construir todos los parámetros que requiere training_pipeline
+    # (ahora pasan como campos individuales, no solo config_json)
+    lgbm = retrain_config.get("lgbm", {})
+    reference_gcs_uri = f"{pipeline_root}/{retrain_config['name']}/reference_sample.parquet"
+
     job = aiplatform.PipelineJob(
         display_name   = f"{d['name']}-retrain-drift-{datetime.now().strftime('%Y%m%d-%H%M')}",
         template_path  = local_yaml,
         pipeline_root  = pipeline_root,
         parameter_values = {
-            "project_id":    project_id,
-            "region":        region,
-            "pipeline_root": pipeline_root,
-            "config_json":   retrain_config_json,  # inherit_champion_params=True forzado
+            "project_id":              project_id,
+            "region":                  region,
+            "pipeline_root":           pipeline_root,
+            "config_json":             retrain_config_json,
+            "dataset_name":            retrain_config["name"],
+            "bq_dataset":              retrain_config["bq_dataset"],
+            "bq_table":                retrain_config["bq_table"],
+            "target_col":              retrain_config["target_col"],
+            "sim_fraction":            retrain_config.get("sim_fraction", 0.20),
+            "test_fraction":           retrain_config.get("test_fraction", 0.125),
+            "random_state":            retrain_config.get("random_state", 42),
+            "model_display_name":      retrain_config["model_display_name"],
+            "min_auc_threshold":       retrain_config.get("min_auc_threshold", 0.65),
+            "serving_container":       retrain_config.get("serving_container", ""),
+            "n_estimators":            lgbm.get("n_estimators", 1000),
+            "learning_rate":           lgbm.get("learning_rate", 0.05),
+            "num_leaves":              lgbm.get("num_leaves", 63),
+            "inherit_champion_params": True,
+            "reference_gcs_uri":       reference_gcs_uri,
         },
         enable_caching = False,
     )

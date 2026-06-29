@@ -1,0 +1,508 @@
+# PIPELINE DEFINITION
+# Name: tfm-monitoring
+# Description: Detecta drift con Evidently y lanza reentrenamiento si supera el umbral
+# Inputs:
+#    config_json: str
+#    env: str
+#    pipeline_root: str
+#    pipeline_yaml_gcs_uri: str
+#    project_id: str
+#    reference_gcs_uri: str
+#    region: str
+#    report_gcs_prefix: str
+#    watermark_gcs_uri: str
+components:
+  comp-decide-and-trigger-retrain:
+    executorLabel: exec-decide-and-trigger-retrain
+    inputDefinitions:
+      artifacts:
+        drift_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+      parameters:
+        config_json:
+          parameterType: STRING
+        env:
+          parameterType: STRING
+        pipeline_root:
+          parameterType: STRING
+        pipeline_yaml_gcs_uri:
+          parameterType: STRING
+        project_id:
+          parameterType: STRING
+        region:
+          parameterType: STRING
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-load-new-production-batch:
+    executorLabel: exec-load-new-production-batch
+    inputDefinitions:
+      parameters:
+        config_json:
+          parameterType: STRING
+        project_id:
+          parameterType: STRING
+        watermark_gcs_uri:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        new_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: NUMBER_INTEGER
+  comp-load-reference-data:
+    executorLabel: exec-load-reference-data
+    inputDefinitions:
+      parameters:
+        project_id:
+          parameterType: STRING
+        reference_gcs_uri:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        reference_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: NUMBER_INTEGER
+  comp-run-evidently-drift-report:
+    executorLabel: exec-run-evidently-drift-report
+    inputDefinitions:
+      artifacts:
+        new_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        reference_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        config_json:
+          parameterType: STRING
+        project_id:
+          parameterType: STRING
+        report_gcs_uri:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        drift_metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+        drift_report_html:
+          artifactType:
+            schemaTitle: system.HTML
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-decide-and-trigger-retrain:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - decide_and_trigger_retrain
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'google-cloud-aiplatform>=1.60'\
+          \ 'google-cloud-storage>=2.16'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef decide_and_trigger_retrain(\n    drift_metrics: Input[Metrics],\n\
+          \    config_json: str,\n    project_id: str,\n    region: str,\n    pipeline_yaml_gcs_uri:\
+          \ str,   # gs://.../impago_pipeline.yaml (compilado previamente)\n    pipeline_root:\
+          \ str,\n    env: str,\n) -> str:\n    \"\"\"\n    Eval\xFAa las m\xE9tricas\
+          \ de drift contra los umbrales de la config.\n    Si se supera el umbral\
+          \ \u2192 lanza el pipeline de entrenamiento en Vertex AI Pipelines.\n  \
+          \  Devuelve 'retrain' o 'skip'.\n    \"\"\"\n    import json\n    from datetime\
+          \ import datetime\n    from google.cloud import aiplatform, storage\n\n\
+          \    d         = json.loads(config_json)\n    drift_cfg = d[\"drift\"]\n\
+          \    threshold = drift_cfg[\"drift_share_threshold\"]\n\n    skipped   \
+          \    = drift_metrics.metadata.get(\"skipped\", 1)\n    share_drifted = drift_metrics.metadata.get(\"\
+          share_drifted_features\", 0.0)\n    n_drifted     = drift_metrics.metadata.get(\"\
+          n_drifted_features\", 0)\n    dataset_drift = drift_metrics.metadata.get(\"\
+          drift_detected\", 0)\n\n    print(f\"Config drift threshold:  {threshold:.0%}\"\
+          )\n    print(f\"Share drifted features:  {share_drifted:.0%}  ({n_drifted}\
+          \ features)\")\n    print(f\"Dataset drift flag:      {bool(dataset_drift)}\"\
+          )\n\n    if skipped:\n        print(\"[SKIP] An\xE1lisis omitido por datos\
+          \ insuficientes. No se reentrena.\")\n        return \"skip\"\n\n    should_retrain\
+          \ = (share_drifted >= threshold) or bool(dataset_drift)\n\n    if not should_retrain:\n\
+          \        print(f\"Drift por debajo del umbral ({share_drifted:.0%} < {threshold:.0%}).\
+          \ \"\n              \"No es necesario reentrenar.\")\n        return \"\
+          skip\"\n\n    print(f\"Drift supera el umbral ({share_drifted:.0%} >= {threshold:.0%}).\
+          \ \"\n          \"Lanzando pipeline de reentrenamiento...\")\n\n    # Estrategia\
+          \ B: retrain por drift siempre hereda params del champion\n    # (respuesta\
+          \ r\xE1pida; el retrain peri\xF3dico planificado hace la b\xFAsqueda completa)\n\
+          \    retrain_config = json.loads(config_json)\n    retrain_config[\"inherit_champion_params\"\
+          ] = True\n    retrain_config_json = json.dumps(retrain_config)\n\n    #\
+          \ Descargar YAML del pipeline desde GCS\n    bkt_name, blob_path = pipeline_yaml_gcs_uri.replace(\"\
+          gs://\", \"\").split(\"/\", 1)\n    gcs    = storage.Client(project=project_id)\n\
+          \    yaml   = gcs.bucket(bkt_name).blob(blob_path).download_as_bytes()\n\
+          \    local_yaml = \"/tmp/pipeline.yaml\"\n    with open(local_yaml, \"wb\"\
+          ) as f:\n        f.write(yaml)\n\n    aiplatform.init(project=project_id,\
+          \ location=region)\n\n    # Construir todos los par\xE1metros que requiere\
+          \ training_pipeline\n    # (ahora pasan como campos individuales, no solo\
+          \ config_json)\n    lgbm = retrain_config.get(\"lgbm\", {})\n    reference_gcs_uri\
+          \ = f\"{pipeline_root}/{retrain_config['name']}/reference_sample.parquet\"\
+          \n\n    job = aiplatform.PipelineJob(\n        display_name   = f\"{d['name']}-retrain-drift-{datetime.now().strftime('%Y%m%d-%H%M')}\"\
+          ,\n        template_path  = local_yaml,\n        pipeline_root  = pipeline_root,\n\
+          \        parameter_values = {\n            \"project_id\":             \
+          \ project_id,\n            \"region\":                  region,\n      \
+          \      \"pipeline_root\":           pipeline_root,\n            \"config_json\"\
+          :             retrain_config_json,\n            \"dataset_name\":      \
+          \      retrain_config[\"name\"],\n            \"bq_dataset\":          \
+          \    retrain_config[\"bq_dataset\"],\n            \"bq_table\":        \
+          \        retrain_config[\"bq_table\"],\n            \"target_col\":    \
+          \          retrain_config[\"target_col\"],\n            \"sim_fraction\"\
+          :            retrain_config.get(\"sim_fraction\", 0.20),\n            \"\
+          test_fraction\":           retrain_config.get(\"test_fraction\", 0.125),\n\
+          \            \"random_state\":            retrain_config.get(\"random_state\"\
+          , 42),\n            \"model_display_name\":      retrain_config[\"model_display_name\"\
+          ],\n            \"min_auc_threshold\":       retrain_config.get(\"min_auc_threshold\"\
+          , 0.65),\n            \"serving_container\":       retrain_config.get(\"\
+          serving_container\", \"\"),\n            \"n_estimators\":            lgbm.get(\"\
+          n_estimators\", 1000),\n            \"learning_rate\":           lgbm.get(\"\
+          learning_rate\", 0.05),\n            \"num_leaves\":              lgbm.get(\"\
+          num_leaves\", 63),\n            \"inherit_champion_params\": True,\n   \
+          \         \"reference_gcs_uri\":       reference_gcs_uri,\n        },\n\
+          \        enable_caching = False,\n    )\n    job.submit()\n    print(f\"\
+          Pipeline de reentrenamiento (inherit params) lanzado: {job.resource_name}\"\
+          )\n    return \"retrain\"\n\n"
+        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+    exec-load-new-production-batch:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - load_new_production_batch
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'google-cloud-bigquery[pandas]>=3.20'\
+          \ 'google-cloud-storage>=2.16' 'pyarrow>=15.0'  &&  python3 -m pip install\
+          \ --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef load_new_production_batch(\n    project_id: str,\n    config_json:\
+          \ str,            # DatasetPipelineConfig serializado\n    watermark_gcs_uri:\
+          \ str,      # gs://.../watermark.json  (offset de filas ya procesadas)\n\
+          \    new_data: Output[Dataset],\n) -> int:\n    \"\"\"\n    Lee el siguiente\
+          \ batch de datos de producci\xF3n desde BigQuery usando un watermark\n \
+          \   de offset de filas (n\xFAmero de filas ya procesadas en ejecuciones\
+          \ anteriores).\n    El watermark se actualiza al final del componente.\n\
+          \    Devuelve el n\xFAmero de filas nuevas cargadas.\n    \"\"\"\n    import\
+          \ json\n    import io\n    import pandas as pd\n    from google.cloud import\
+          \ bigquery, storage\n\n    # Deserializar config\n    d     = json.loads(config_json)\n\
+          \    drift = d[\"drift\"]\n    batch_size   = drift[\"monitoring_batch_size\"\
+          ]\n    min_new_rows = drift[\"min_new_rows\"]\n    bq_dataset   = d[\"bq_dataset\"\
+          ]\n    bq_table     = d[\"bq_table\"]\n    target_col   = d[\"target_col\"\
+          ]\n\n    # Leer watermark actual\n    bkt_name, blob_path = watermark_gcs_uri.replace(\"\
+          gs://\", \"\").split(\"/\", 1)\n    gcs_client = storage.Client(project=project_id)\n\
+          \    wm_blob    = gcs_client.bucket(bkt_name).blob(blob_path)\n    offset\
+          \     = json.loads(wm_blob.download_as_text())[\"offset\"] if wm_blob.exists()\
+          \ else 0\n\n    # Consultar BigQuery con LIMIT/OFFSET para simular llegada\
+          \ de nuevos datos\n    bq_client = bigquery.Client(project=project_id)\n\
+          \    query = f\"\"\"\n        SELECT * EXCEPT({target_col})\n        FROM\
+          \ `{project_id}.{bq_dataset}.{bq_table}`\n        LIMIT {batch_size} OFFSET\
+          \ {offset}\n    \"\"\"\n    print(f\"BQ query (offset={offset:,}, batch={batch_size:,}):\\\
+          n{query.strip()}\")\n    df = bq_client.query(query).to_dataframe()\n  \
+          \  n  = len(df)\n    print(f\"Filas nuevas cargadas: {n:,}\")\n\n    if\
+          \ n < min_new_rows:\n        print(f\"[WARN] Solo {n} filas nuevas (m\xED\
+          nimo requerido: {min_new_rows}). \"\n              \"Omitiendo an\xE1lisis\
+          \ de drift.\")\n        pd.DataFrame().to_parquet(new_data.path, index=False)\n\
+          \        return 0\n\n    df.to_parquet(new_data.path, index=False)\n\n \
+          \   # Actualizar watermark\n    new_offset = {\"offset\": offset + n}\n\
+          \    wm_blob.upload_from_string(json.dumps(new_offset), content_type=\"\
+          application/json\")\n    print(f\"Watermark actualizado \u2192 offset {new_offset['offset']:,}\"\
+          )\n    return n\n\n"
+        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+    exec-load-reference-data:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - load_reference_data
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'google-cloud-storage>=2.16'\
+          \ 'google-cloud-bigquery[pandas]>=3.20' 'pyarrow>=15.0'  &&  python3 -m\
+          \ pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps'\
+          \ 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\
+          \n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef load_reference_data(\n    project_id: str,\n    reference_gcs_uri:\
+          \ str,   # gs://.../reference_sample.parquet (guardado en el training pipeline)\n\
+          \    reference_data: Output[Dataset],\n) -> int:\n    \"\"\"\n    Carga\
+          \ el sample de referencia guardado durante el \xFAltimo entrenamiento.\n\
+          \    Devuelve el n\xFAmero de filas cargadas (0 si no existe todav\xEDa).\n\
+          \    \"\"\"\n    from google.cloud import storage\n    import pandas as\
+          \ pd\n    import io\n\n    bucket_name, blob_path = reference_gcs_uri.replace(\"\
+          gs://\", \"\").split(\"/\", 1)\n    client = storage.Client(project=project_id)\n\
+          \    bucket = client.bucket(bucket_name)\n    blob   = bucket.blob(blob_path)\n\
+          \n    if not blob.exists():\n        print(f\"[WARN] No existe referencia\
+          \ en {reference_gcs_uri}. \"\n              \"Ejecuta primero el training\
+          \ pipeline.\")\n        pd.DataFrame().to_parquet(reference_data.path, index=False)\n\
+          \        return 0\n\n    data = blob.download_as_bytes()\n    df   = pd.read_parquet(io.BytesIO(data))\n\
+          \    df.to_parquet(reference_data.path, index=False)\n    print(f\"Referencia\
+          \ cargada: {len(df):,} filas desde {reference_gcs_uri}\")\n    return len(df)\n\
+          \n"
+        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+    exec-run-evidently-drift-report:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - run_evidently_drift_report
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'evidently>=0.4.30'\
+          \ 'google-cloud-storage>=2.16' 'pyarrow>=15.0'  &&  python3 -m pip install\
+          \ --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef run_evidently_drift_report(\n    reference_data: Input[Dataset],\n\
+          \    new_data: Input[Dataset],\n    config_json: str,\n    project_id: str,\n\
+          \    report_gcs_uri: str,         # gs://.../drift_report_YYYYMMDD.html\n\
+          \    drift_report_html: Output[HTML],\n    drift_metrics: Output[Metrics],\n\
+          ) -> None:\n    \"\"\"\n    Ejecuta Evidently DataDriftPreset comparando:\n\
+          \      - reference_data: muestra del set de entrenamiento\n      - new_data:\
+          \ batch de producci\xF3n actual\n\n    Emite m\xE9tricas de drift estructuradas\
+          \ y guarda el informe HTML en GCS.\n    Los umbrales de test estad\xEDstico\
+          \ se leen de la config para ser\n    independientes del dataset.\n    \"\
+          \"\"\n    import json\n    import io\n    import pandas as pd\n    from\
+          \ google.cloud import storage\n    from evidently import ColumnMapping\n\
+          \    from evidently.report import Report\n    from evidently.metric_preset\
+          \ import DataDriftPreset, DataQualityPreset\n    from evidently.metrics\
+          \ import DatasetDriftMetric, DatasetMissingValuesMetric\n\n    d       \
+          \   = json.loads(config_json)\n    cat_cols   = d[\"cat_cols\"]\n    target_col\
+          \ = d[\"target_col\"]\n    drift_cfg  = d[\"drift\"]\n\n    reference =\
+          \ pd.read_parquet(reference_data.path)\n    current   = pd.read_parquet(new_data.path)\n\
+          \n    if reference.empty or current.empty:\n        print(\"[SKIP] Datos\
+          \ insuficientes para el an\xE1lisis de drift.\")\n        drift_metrics.log_metric(\"\
+          drift_detected\", 0)\n        drift_metrics.log_metric(\"share_drifted_features\"\
+          , 0.0)\n        drift_metrics.log_metric(\"n_drifted_features\", 0)\n  \
+          \      drift_metrics.log_metric(\"skipped\", 1)\n        return\n\n    #\
+          \ Alinear columnas (ignorar las que no est\xE9n en referencia)\n    common_cols\
+          \ = [c for c in reference.columns if c in current.columns and c != target_col]\n\
+          \    reference   = reference[common_cols]\n    current     = current[common_cols]\n\
+          \n    num_cols = [c for c in common_cols if c not in cat_cols]\n\n    column_mapping\
+          \ = ColumnMapping(\n        target          = None,   # sin label en producci\xF3\
+          n\n        numerical_features   = num_cols,\n        categorical_features\
+          \ = [c for c in cat_cols if c in common_cols],\n    )\n\n    # Configurar\
+          \ tests estad\xEDsticos por tipo de variable desde la config\n    data_drift_preset\
+          \ = DataDriftPreset(\n        stattest             = drift_cfg[\"stattest\"\
+          ],\n        stattest_threshold   = drift_cfg[\"stattest_threshold\"],\n\
+          \        cat_stattest         = drift_cfg[\"cat_stattest\"],\n        cat_stattest_threshold\
+          \ = drift_cfg[\"cat_stattest_threshold\"],\n    )\n\n    report = Report(metrics=[\n\
+          \        DatasetDriftMetric(),\n        DatasetMissingValuesMetric(),\n\
+          \        data_drift_preset,\n        DataQualityPreset(),\n    ])\n\n  \
+          \  report.run(\n        reference_data = reference,\n        current_data\
+          \   = current,\n        column_mapping = column_mapping,\n    )\n\n    #\
+          \ \u2500\u2500 Extraer m\xE9tricas estructuradas \u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n   \
+          \ result = report.as_dict()\n    drift_result    = result[\"metrics\"][0][\"\
+          result\"]\n    n_drifted       = drift_result.get(\"number_of_drifted_columns\"\
+          , 0)\n    n_total         = drift_result.get(\"number_of_columns\", len(common_cols))\n\
+          \    share_drifted   = drift_result.get(\"share_of_drifted_columns\", n_drifted\
+          \ / max(n_total, 1))\n    dataset_drifted = drift_result.get(\"dataset_drift\"\
+          , False)\n\n    drift_metrics.log_metric(\"drift_detected\",          int(dataset_drifted))\n\
+          \    drift_metrics.log_metric(\"share_drifted_features\",  round(share_drifted,\
+          \ 4))\n    drift_metrics.log_metric(\"n_drifted_features\",      n_drifted)\n\
+          \    drift_metrics.log_metric(\"n_total_features\",        n_total)\n  \
+          \  drift_metrics.log_metric(\"reference_rows\",          len(reference))\n\
+          \    drift_metrics.log_metric(\"current_rows\",            len(current))\n\
+          \    drift_metrics.log_metric(\"skipped\",                 0)\n\n    print(f\"\
+          Drift detectado: {dataset_drifted}\")\n    print(f\"Features derivadas:\
+          \ {n_drifted}/{n_total} ({share_drifted*100:.1f}%)\")\n\n    # \u2500\u2500\
+          \ Guardar HTML \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n   \
+          \ html_str = report.get_html()\n    with open(drift_report_html.path, \"\
+          w\", encoding=\"utf-8\") as f:\n        f.write(html_str)\n\n    # Tambi\xE9\
+          n subir a GCS para consulta fuera de Vertex AI\n    bkt_name, blob_path\
+          \ = report_gcs_uri.replace(\"gs://\", \"\").split(\"/\", 1)\n    gcs = storage.Client(project=project_id)\n\
+          \    gcs.bucket(bkt_name).blob(blob_path).upload_from_string(\n        html_str.encode(\"\
+          utf-8\"), content_type=\"text/html\"\n    )\n    print(f\"Informe HTML guardado\
+          \ \u2192 {report_gcs_uri}\")\n\n"
+        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+pipelineInfo:
+  description: Detecta drift con Evidently y lanza reentrenamiento si supera el umbral
+  name: tfm-monitoring
+root:
+  dag:
+    tasks:
+      decide-and-trigger-retrain:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-decide-and-trigger-retrain
+        dependentTasks:
+        - run-evidently-drift-report
+        inputs:
+          artifacts:
+            drift_metrics:
+              taskOutputArtifact:
+                outputArtifactKey: drift_metrics
+                producerTask: run-evidently-drift-report
+          parameters:
+            config_json:
+              componentInputParameter: config_json
+            env:
+              componentInputParameter: env
+            pipeline_root:
+              componentInputParameter: pipeline_root
+            pipeline_yaml_gcs_uri:
+              componentInputParameter: pipeline_yaml_gcs_uri
+            project_id:
+              componentInputParameter: project_id
+            region:
+              componentInputParameter: region
+        taskInfo:
+          name: decide-and-trigger-retrain
+      load-new-production-batch:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-load-new-production-batch
+        dependentTasks:
+        - load-reference-data
+        inputs:
+          parameters:
+            config_json:
+              componentInputParameter: config_json
+            project_id:
+              componentInputParameter: project_id
+            watermark_gcs_uri:
+              componentInputParameter: watermark_gcs_uri
+        taskInfo:
+          name: load-new-production-batch
+      load-reference-data:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-load-reference-data
+        inputs:
+          parameters:
+            project_id:
+              componentInputParameter: project_id
+            reference_gcs_uri:
+              componentInputParameter: reference_gcs_uri
+        taskInfo:
+          name: load-reference-data
+      run-evidently-drift-report:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-run-evidently-drift-report
+        dependentTasks:
+        - load-new-production-batch
+        - load-reference-data
+        inputs:
+          artifacts:
+            new_data:
+              taskOutputArtifact:
+                outputArtifactKey: new_data
+                producerTask: load-new-production-batch
+            reference_data:
+              taskOutputArtifact:
+                outputArtifactKey: reference_data
+                producerTask: load-reference-data
+          parameters:
+            config_json:
+              componentInputParameter: config_json
+            project_id:
+              componentInputParameter: project_id
+            report_gcs_uri:
+              componentInputParameter: report_gcs_prefix
+        taskInfo:
+          name: run-evidently-drift-report
+  inputDefinitions:
+    parameters:
+      config_json:
+        parameterType: STRING
+      env:
+        parameterType: STRING
+      pipeline_root:
+        parameterType: STRING
+      pipeline_yaml_gcs_uri:
+        parameterType: STRING
+      project_id:
+        parameterType: STRING
+      reference_gcs_uri:
+        parameterType: STRING
+      region:
+        parameterType: STRING
+      report_gcs_prefix:
+        parameterType: STRING
+      watermark_gcs_uri:
+        parameterType: STRING
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.16.1
