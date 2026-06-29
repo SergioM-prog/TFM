@@ -3,6 +3,110 @@ set -euo pipefail
 
 APP_NAME="tfm-iadata"
 
+# =============================================================================
+# PREFLIGHT — verify every dependency before doing anything, fail fast & clear
+# =============================================================================
+# Accumulate ALL problems and report them together, so the user can fix the
+# whole environment in one pass instead of re-running and hitting them one by
+# one. Nothing is installed or logged-in automatically: we only verify and
+# instruct.
+
+PREFLIGHT_ERRORS=()
+
+# fail <message>: queue a human-readable, actionable problem.
+fail() {
+  PREFLIGHT_ERRORS+=("$1")
+}
+
+# require_cmd <command> <install hint>: ensure a binary is on PATH.
+require_cmd() {
+  command -v "$1" >/dev/null 2>&1 || fail "Missing '$1' on PATH. $2"
+}
+
+echo ""
+echo ">>> PREFLIGHT: checking dependencies..."
+
+# --- 1) Required binaries -----------------------------------------------------
+require_cmd bash      "It ships with Git Bash on Windows: https://git-scm.com/download/win"
+require_cmd gcloud    "Install the Google Cloud SDK (provides gcloud, gsutil, bq): https://cloud.google.com/sdk/docs/install"
+require_cmd gsutil    "Install the Google Cloud SDK (provides gcloud, gsutil, bq): https://cloud.google.com/sdk/docs/install"
+require_cmd bq        "Install the Google Cloud SDK (provides gcloud, gsutil, bq): https://cloud.google.com/sdk/docs/install"
+require_cmd terraform "Install Terraform: https://developer.hashicorp.com/terraform/install"
+
+# --- 2) A real Python interpreter (NOT the Microsoft Store shim) --------------
+# On Windows the App Execution Alias under WindowsApps is not a real Python and
+# breaks the Cloud SDK (e.g. "python3.13: command not found" from gsutil).
+PY=""
+PY_SHIM_ONLY=0
+for cand in python3 python; do
+  if command -v "$cand" >/dev/null 2>&1; then
+    cand_path=$(command -v "$cand")
+    case "$cand_path" in
+      *WindowsApps*) PY_SHIM_ONLY=1; continue ;;
+    esac
+    PY="$cand"
+    break
+  fi
+done
+
+if [ -z "$PY" ]; then
+  if [ "$PY_SHIM_ONLY" -eq 1 ]; then
+    fail "Only the Microsoft Store Python shim (under WindowsApps) was found; it is not a real interpreter. Install a real Python from https://www.python.org/downloads/ and make sure it is on PATH ahead of WindowsApps."
+  else
+    fail "No Python interpreter found. Install Python 3 from https://www.python.org/downloads/ (or your package manager) so 'python'/'python3' is on PATH."
+  fi
+else
+  # Point the Cloud SDK at the real interpreter so gcloud/gsutil/bq use it.
+  export CLOUDSDK_PYTHON="$(command -v "$PY")"
+fi
+
+# --- 3) pandas (used by the data-prep script in PHASE 4) ----------------------
+if [ -n "$PY" ]; then
+  if ! "$PY" -c "import pandas" >/dev/null 2>&1; then
+    fail "Python package 'pandas' is not available for '$PY'. Install it with: $PY -m pip install pandas"
+  fi
+fi
+
+# --- 4) gcloud authentication (active account for gcloud/gsutil/bq) -----------
+if command -v gcloud >/dev/null 2>&1; then
+  if [ -z "$(gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null)" ]; then
+    fail "No active gcloud account. Run: gcloud auth login"
+  fi
+fi
+
+# --- 5) Application Default Credentials (used by Terraform's GCS backend) -----
+# gcloud/gsutil use the user OAuth login; Terraform's google provider + GCS
+# backend use ADC, which are configured separately.
+adc_found=0
+[ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && adc_found=1
+for adc in \
+  "${CLOUDSDK_CONFIG:+$CLOUDSDK_CONFIG/application_default_credentials.json}" \
+  "$HOME/.config/gcloud/application_default_credentials.json" \
+  "${APPDATA:+$APPDATA/gcloud/application_default_credentials.json}"; do
+  [ -n "$adc" ] && [ -f "$adc" ] && adc_found=1
+done
+if [ "$adc_found" -eq 0 ]; then
+  fail "No Application Default Credentials (ADC) found for Terraform. Run: gcloud auth application-default login  (optionally: gcloud auth application-default set-quota-project <PROJECT_ID>)"
+fi
+
+# --- 6) datasets/ directory at repo root (used by PHASE 4) --------------------
+[ -d datasets ] || fail "Missing 'datasets/' directory. Run deploy.sh from the repository root where 'datasets/' lives."
+
+# --- Report ------------------------------------------------------------------
+if [ "${#PREFLIGHT_ERRORS[@]}" -gt 0 ]; then
+  echo ""
+  echo "Preflight failed. Fix the following before deploying:"
+  echo ""
+  i=1
+  for e in "${PREFLIGHT_ERRORS[@]}"; do
+    echo "  $i) $e"
+    i=$((i + 1))
+  done
+  echo ""
+  exit 1
+fi
+echo "Preflight OK."
+
 echo ""
 echo "========================================"
 echo "  TFM-IA-DATA — BigQuery raw layer"
@@ -97,7 +201,7 @@ apply_layer 00_base
 # =============================================================================
 echo ""
 echo ">>> PHASE 4: Preparing and uploading data..."
-PY=python3; command -v python3 >/dev/null 2>&1 || PY=python
+# PY was resolved during preflight to a real Python interpreter.
 "$PY" data/ingestion/prepare_bq_data.py --datasets-dir datasets --out-dir build/bq
 gsutil -m rsync -r build/bq "gs://$DATA_BUCKET/load"
 echo "Uploaded staged CSVs to gs://$DATA_BUCKET/load"
