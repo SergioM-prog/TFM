@@ -189,3 +189,21 @@ module "etl_job_telco" {
   }
   depends_on = [module.tbl_telco]
 }
+
+# ---- Frontend Cloud Run Service (public; mock data for now) ----
+
+module "frontend_service" {
+  source                = "../../../modules/cloud_run_service"
+  project_id            = var.project_id
+  location              = var.region
+  name                  = "frontend-${var.environment}"
+  image                 = var.frontend_image_uri
+  container_port        = 80
+  cpu                   = "1"
+  memory                = "512Mi"
+  min_instances         = 0
+  max_instances         = 2
+  allow_unauthenticated = true
+  deletion_protection   = !local.is_dev
+  labels                = local.common_label
+}

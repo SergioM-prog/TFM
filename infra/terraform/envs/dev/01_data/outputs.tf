@@ -17,3 +17,8 @@ output "etl_jobs" {
     module.etl_job_telco.name
   ]
 }
+
+output "frontend_url" {
+  description = "Public URL of the frontend Cloud Run service."
+  value       = module.frontend_service.uri
+}

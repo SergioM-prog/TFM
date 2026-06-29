@@ -32,3 +32,8 @@ variable "image_uri" {
   type        = string
   description = "Full ETL container image URI (incl. tag), built and pushed by deploy.sh."
 }
+
+variable "frontend_image_uri" {
+  type        = string
+  description = "Full frontend container image URI (incl. tag), built and pushed by deploy.sh."
+}

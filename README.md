@@ -87,7 +87,7 @@ TFM-IA-DATA/
 │
 └── infra/terraform/          # Infraestructura como código
     ├── modules/              # gcs · bigquery_dataset · bigquery_table
-    │                         # artifact_registry · cloud_run_job
+    │                         # artifact_registry · cloud_run_job · cloud_run_service
     └── envs/
         ├── dev/  00_base/  01_data/   (+ 01_data/schemas/*.json)
         └── prod/ 00_base/  01_data/   (estructura; sin recursos cloud aún)
@@ -109,19 +109,23 @@ un bucket GCS (`<project>-tfstate`, con versioning); cada capa usa su prefijo.
   runtime (`etl-runner-<env>`) con permisos de BigQuery (dataEditor + jobUser) y
   lectura del bucket raw.
 - **`01_data`** — datasets y tablas de BigQuery (esquemas explícitos en
-  `schemas/*.json`, que reflejan la salida transformada) y los **3 Cloud Run
-  Jobs**, todos con la misma imagen y distinto `--dataset`:
+  `schemas/*.json`, que reflejan la salida transformada), los **3 Cloud Run
+  Jobs** (misma imagen, distinto `--dataset`) y el **Cloud Run Service** del
+  frontend:
 
-| Job | dataset | CPU / RAM | timeout |
-|---|---|---|---|
-| `etl-credit-<env>` | credit | 4 / 16Gi | 600s |
-| `etl-paysim-<env>` | paysim | 2 / 4Gi | 300s |
-| `etl-telco-<env>` | telco | 1 / 1Gi | 180s |
+| Recurso | tipo | dataset/puerto | CPU / RAM | timeout |
+|---|---|---|---|---|
+| `etl-credit-<env>` | Job | credit | 4 / 16Gi | 600s |
+| `etl-paysim-<env>` | Job | paysim | 2 / 4Gi | 300s |
+| `etl-telco-<env>` | Job | telco | 1 / 1Gi | 180s |
+| `frontend-<env>` | Service | :80 (público) | 1 / 512Mi | — |
 
-El `timeout` por tarea es la **medida de seguridad**: si un job se atasca, Cloud
-Run lo detiene al alcanzar el límite. El de crédito es mayor porque carga el CSV
-de ~1,1 GB completo en memoria (replica fielmente las medianas globales y el flag
-`es_sintetico` del entrenamiento).
+El `timeout` por tarea es la **medida de seguridad** de los jobs: si uno se
+atasca, Cloud Run lo detiene al alcanzar el límite. El de crédito es mayor porque
+carga el CSV de ~1,1 GB completo en memoria (replica fielmente las medianas
+globales y el flag `es_sintetico` del entrenamiento). El frontend es público y
+**scale-to-zero** (no cuesta nada cuando nadie lo visita); hoy sirve datos mock y
+se conectará a BigQuery más adelante.
 
 > Solo `dev` está cableado con recursos. `prod` mantiene la estructura de carpetas
 > pero aún sin recursos cloud.
@@ -154,12 +158,13 @@ Fases (idempotentes):
 | 0 | Crea el bucket de estado de Terraform (con versioning) |
 | 1 | Habilita APIs: bigquery, storage, artifactregistry, cloudbuild, run |
 | 2 | Aplica `00_base` (buckets + Artifact Registry + Service Account) |
-| 3 | Construye y publica la imagen del ETL con Cloud Build |
+| 3 | Construye y publica las imágenes del ETL y del frontend con Cloud Build |
 | 4 | Sube los CSV de `datasets/` al bucket raw (mapeo carpeta→prefijo) |
-| 5 | Aplica `01_data` (tablas BigQuery + Cloud Run Jobs) |
+| 5 | Aplica `01_data` (tablas BigQuery + Cloud Run Jobs + frontend) |
 | 6 | (Opcional) ejecuta los Cloud Run Jobs |
 
-En `dev` se ofrece `terraform destroy` al final.
+En `dev` se ofrece `terraform destroy` al final. Tras la fase 5, `deploy.sh`
+imprime la URL pública del frontend (`Frontend deployed at: https://…run.app`).
 
 Ejecutar un job manualmente más tarde:
 ```bash

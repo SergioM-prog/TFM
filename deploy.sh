@@ -126,6 +126,7 @@ RAW_BUCKET="${PROJECT_ID}-raw-data-bucket-${ENV}"
 REPO="${APP_NAME}-etl-${ENV}"
 IMAGE_TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/etl:${IMAGE_TAG}"
+FRONTEND_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/frontend:${IMAGE_TAG}"
 
 echo ""
 echo "Environment  : $ENV"
@@ -133,7 +134,8 @@ echo "Project      : $PROJECT_ID"
 echo "Region       : $REGION"
 echo "State bucket : gs://$STATE_BUCKET"
 echo "Raw bucket   : gs://$RAW_BUCKET"
-echo "Image        : $IMAGE_URI"
+echo "ETL image    : $IMAGE_URI"
+echo "Front image  : $FRONTEND_IMAGE_URI"
 echo ""
 read -p "Continue with this deployment? (yes/no): " CONFIRM
 [ "$CONFIRM" = "yes" ] || { echo "Cancelled."; exit 1; }
@@ -194,13 +196,17 @@ apply_layer 00_base
 # PHASE 3 — Build and push the ETL image to Artifact Registry
 # =============================================================================
 echo ""
-echo ">>> PHASE 3: Building and pushing the ETL image..."
+echo ">>> PHASE 3: Building and pushing the container images..."
 echo "  (Cloud Build pushes to Artifact Registry; if it fails on permissions,"
 echo "   grant the Cloud Build service account roles/artifactregistry.writer.)"
 gcloud builds submit data/ingestion \
   --tag "$IMAGE_URI" \
   --project "$PROJECT_ID"
 echo "Pushed $IMAGE_URI"
+gcloud builds submit frontend \
+  --tag "$FRONTEND_IMAGE_URI" \
+  --project "$PROJECT_ID"
+echo "Pushed $FRONTEND_IMAGE_URI"
 
 # =============================================================================
 # PHASE 4 — Upload source CSVs from datasets/ to the raw bucket (idempotent)
@@ -233,13 +239,18 @@ echo "Source upload complete."
 echo ""
 echo ">>> PHASE 5: BigQuery datasets/tables and Cloud Run Jobs..."
 cat > "infra/terraform/envs/$ENV/01_data/terraform.tfvars" <<EOF
-project_id  = "$PROJECT_ID"
-region      = "$REGION"
-environment = "$ENV"
-app_name    = "$APP_NAME"
-image_uri   = "$IMAGE_URI"
+project_id         = "$PROJECT_ID"
+region             = "$REGION"
+environment        = "$ENV"
+app_name           = "$APP_NAME"
+image_uri          = "$IMAGE_URI"
+frontend_image_uri = "$FRONTEND_IMAGE_URI"
 EOF
 apply_layer 01_data
+
+# Surface the frontend URL.
+FRONTEND_URL=$(terraform -chdir="infra/terraform/envs/$ENV/01_data" output -raw frontend_url 2>/dev/null || true)
+[ -n "$FRONTEND_URL" ] && echo "Frontend deployed at: $FRONTEND_URL"
 
 # =============================================================================
 # PHASE 6 — Execute the ETL jobs (optional)
