@@ -75,7 +75,7 @@ def list_inferences(model_id: str) -> list[dict[str, Any]]:
           batch_id,
           ANY_VALUE(model_id)    AS model_id,
           ANY_VALUE(source_file) AS source_file,
-          COUNT(*)               AS rows,
+          COUNT(*)               AS row_count,
           MAX(uploaded_at)       AS uploaded_at
         FROM {_table_ref()}
         WHERE model_id = @model_id
@@ -96,7 +96,7 @@ def list_inferences(model_id: str) -> list[dict[str, Any]]:
             "model_id": row["model_id"],
             "source_file": source_file,
             "file_name": file_name_from_uri(source_file),
-            "rows": int(row["rows"]),
+            "rows": int(row["row_count"]),
             "uploaded_at": row["uploaded_at"].isoformat() if row["uploaded_at"] else "",
         })
     return items
