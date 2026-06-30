@@ -1,0 +1,38 @@
+.gcloudignore
+.git
+.gitignore
+
+# Python virtualenvs y cache
+impagos/venv/
+**/venv/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+.pytest_cache/
+*.egg-info/
+
+# Frontend deps y build
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/*.tsbuildinfo
+
+# Datos grandes (no necesarios para build)
+datasets/
+impagos/df_completo_cr.csv
+impagos/df_limpio_completo_cr.csv
+impagos/df_modelado_cr.csv
+demo_sample.csv
+
+# Artefactos locales (en Cloud Run se cargan desde Vertex AI Registry)
+impagos/artefactos_mlops/*.pkl
+impagos/artefactos_mlops/*.png
+
+# Terraform / Infra
+terraform_gcp/
+infra/
+
+# Otros
+*.log
+*.tmp
+build/

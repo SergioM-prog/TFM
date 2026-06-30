@@ -35,15 +35,31 @@ services:
         condition: service_completed_successfully
     command: sh -c "dbt deps && dbt build"
 
+  # Backend FastAPI — inferencia local con artefactos de impagos/artefactos_mlops/
+  # En producción se usa Cloud Run (gcloud builds submit . --config=backend/cloudbuild.yaml)
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: mlops_backend_container
+    restart: unless-stopped
+    ports:
+      - "8000:8080"
+    environment:
+      - USE_LOCAL_ARTIFACTS=true
+    volumes:
+      - ./impagos/artefactos_mlops:/app/impagos/artefactos_mlops:ro
+
   # Frontend (panel MLOps). Build multi-stage (Node -> Nginx) que sirve la SPA
-  # de React en el puerto 8080 del host. No depende de la BD: hoy usa datos
-  # mock; cuando exista la API se conectará vía VITE_API_BASE_URL en el build.
+  # de React en el puerto 8080 del host.
   frontend:
     build: frontend
     container_name: mlops_frontend_container
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - backend
 
   # Descarga de datos desde Kaggle. Paso MANUAL/OPCIONAL: no se ejecuta con
   # `docker compose up` porque los CSV ya están versionados en el repo.

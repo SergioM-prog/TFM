@@ -387,7 +387,8 @@ def evaluate_model(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["google-cloud-aiplatform>=1.60", "lightgbm>=4.4", "pyarrow>=15.0"],
+    packages_to_install=["google-cloud-aiplatform>=1.60", "lightgbm>=4.4", "pyarrow>=15.0",
+                         "google-cloud-storage>=2.16"],
 )
 def register_model_to_registry(
     model_artifact: Input[Model],
@@ -401,6 +402,8 @@ def register_model_to_registry(
 ) -> str:
     """
     Sube el modelo al Vertex AI Model Registry si supera el umbral de AUC.
+    Copia el preprocessor al directorio del modelo para que el Cloud Run backend
+    pueda descargar ambos artefactos desde un único artifact_uri.
     Gestiona versiones mediante aliases:
       - 'challenger': toda versión recién subida
       - 'champion':   se asigna manualmente (o automáticamente si es el primero)
@@ -408,6 +411,7 @@ def register_model_to_registry(
     Devuelve el resource_name del modelo registrado, o cadena vacía si no pasa el umbral.
     """
     import json
+    import shutil
     from pathlib import Path
     from google.cloud import aiplatform
 
@@ -418,7 +422,19 @@ def register_model_to_registry(
 
     aiplatform.init(project=project_id, location=region)
 
-    opt_thr_path = Path(model_artifact.path) / "optimal_threshold.json"
+    model_dir  = Path(model_artifact.path)
+    preproc_dir = Path(preprocessor_artifact.path)
+
+    # Copiar preprocessor al directorio del modelo para que ambos queden bajo artifact_uri
+    for fname in ["preprocessor.pkl", "feature_names.pkl"]:
+        src = preproc_dir / fname
+        if src.exists():
+            shutil.copy2(src, model_dir / fname)
+            print(f"Copiado {fname} → artifact dir del modelo")
+        else:
+            print(f"[WARN] {fname} no encontrado en preprocessor_artifact")
+
+    opt_thr_path = model_dir / "optimal_threshold.json"
     opt_thr = json.loads(opt_thr_path.read_text()) if opt_thr_path.exists() else {"lgbm": 0.5}
 
     # Labels con métricas — visibles en la UI de Vertex AI

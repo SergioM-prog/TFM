@@ -366,9 +366,10 @@ deploymentSpec:
         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
           \ python3 -m pip install --quiet --no-warn-script-location 'google-cloud-aiplatform>=1.60'\
-          \ 'lightgbm>=4.4' 'pyarrow>=15.0'  &&  python3 -m pip install --quiet --no-warn-script-location\
-          \ 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
-          3.9\"' && \"$0\" \"$@\"\n"
+          \ 'lightgbm>=4.4' 'pyarrow>=15.0' 'google-cloud-storage>=2.16'  &&  python3\
+          \ -m pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps'\
+          \ 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\
+          \n"
         - sh
         - -ec
         - 'program_path=$(mktemp -d)
@@ -385,22 +386,31 @@ deploymentSpec:
           \    project_id: str,\n    region: str,\n    model_display_name: str,\n\
           \    serving_container_image: str,\n    min_auc_threshold: float,\n) ->\
           \ str:\n    \"\"\"\n    Sube el modelo al Vertex AI Model Registry si supera\
-          \ el umbral de AUC.\n    Gestiona versiones mediante aliases:\n      - 'challenger':\
-          \ toda versi\xF3n reci\xE9n subida\n      - 'champion':   se asigna manualmente\
-          \ (o autom\xE1ticamente si es el primero)\n\n    Devuelve el resource_name\
-          \ del modelo registrado, o cadena vac\xEDa si no pasa el umbral.\n    \"\
-          \"\"\n    import json\n    from pathlib import Path\n    from google.cloud\
-          \ import aiplatform\n\n    auc = metrics.metadata.get(\"roc_auc\", 0.0)\n\
-          \    if auc < min_auc_threshold:\n        print(f\"AUC {auc:.4f} < umbral\
-          \ {min_auc_threshold}. Modelo NO registrado.\")\n        return \"\"\n\n\
-          \    aiplatform.init(project=project_id, location=region)\n\n    opt_thr_path\
-          \ = Path(model_artifact.path) / \"optimal_threshold.json\"\n    opt_thr\
-          \ = json.loads(opt_thr_path.read_text()) if opt_thr_path.exists() else {\"\
-          lgbm\": 0.5}\n\n    # Labels con m\xE9tricas \u2014 visibles en la UI de\
-          \ Vertex AI\n    labels = {\n        \"roc_auc\":   str(round(auc, 4)).replace(\"\
-          .\", \"_\"),\n        \"threshold\": str(round(opt_thr[\"lgbm\"], 4)).replace(\"\
-          .\", \"_\"),\n    }\n\n    # upload() crea una nueva versi\xF3n si ya existe\
-          \ un modelo con ese display_name\n    model = aiplatform.Model.upload(\n\
+          \ el umbral de AUC.\n    Copia el preprocessor al directorio del modelo\
+          \ para que el Cloud Run backend\n    pueda descargar ambos artefactos desde\
+          \ un \xFAnico artifact_uri.\n    Gestiona versiones mediante aliases:\n\
+          \      - 'challenger': toda versi\xF3n reci\xE9n subida\n      - 'champion':\
+          \   se asigna manualmente (o autom\xE1ticamente si es el primero)\n\n  \
+          \  Devuelve el resource_name del modelo registrado, o cadena vac\xEDa si\
+          \ no pasa el umbral.\n    \"\"\"\n    import json\n    import shutil\n \
+          \   from pathlib import Path\n    from google.cloud import aiplatform\n\n\
+          \    auc = metrics.metadata.get(\"roc_auc\", 0.0)\n    if auc < min_auc_threshold:\n\
+          \        print(f\"AUC {auc:.4f} < umbral {min_auc_threshold}. Modelo NO\
+          \ registrado.\")\n        return \"\"\n\n    aiplatform.init(project=project_id,\
+          \ location=region)\n\n    model_dir  = Path(model_artifact.path)\n    preproc_dir\
+          \ = Path(preprocessor_artifact.path)\n\n    # Copiar preprocessor al directorio\
+          \ del modelo para que ambos queden bajo artifact_uri\n    for fname in [\"\
+          preprocessor.pkl\", \"feature_names.pkl\"]:\n        src = preproc_dir /\
+          \ fname\n        if src.exists():\n            shutil.copy2(src, model_dir\
+          \ / fname)\n            print(f\"Copiado {fname} \u2192 artifact dir del\
+          \ modelo\")\n        else:\n            print(f\"[WARN] {fname} no encontrado\
+          \ en preprocessor_artifact\")\n\n    opt_thr_path = model_dir / \"optimal_threshold.json\"\
+          \n    opt_thr = json.loads(opt_thr_path.read_text()) if opt_thr_path.exists()\
+          \ else {\"lgbm\": 0.5}\n\n    # Labels con m\xE9tricas \u2014 visibles en\
+          \ la UI de Vertex AI\n    labels = {\n        \"roc_auc\":   str(round(auc,\
+          \ 4)).replace(\".\", \"_\"),\n        \"threshold\": str(round(opt_thr[\"\
+          lgbm\"], 4)).replace(\".\", \"_\"),\n    }\n\n    # upload() crea una nueva\
+          \ versi\xF3n si ya existe un modelo con ese display_name\n    model = aiplatform.Model.upload(\n\
           \        display_name=model_display_name,\n        artifact_uri=model_artifact.path,\
           \        # GCS path al directorio del modelo\n        serving_container_image_uri=serving_container_image,\n\
           \        serving_container_environment_variables={\n            \"OPTIMAL_THRESHOLD\"\
