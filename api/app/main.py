@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .routers import events, uploads
+from .routers import events, inferences, uploads
 
 app = FastAPI(title="TFM IA Data API", version="0.1.0")
 
@@ -28,4 +28,5 @@ def healthz() -> dict[str, str]:
 
 
 app.include_router(uploads.router, prefix="/uploads", tags=["uploads"])
+app.include_router(inferences.router, prefix="/inferences", tags=["inferences"])
 app.include_router(events.router, tags=["events"])

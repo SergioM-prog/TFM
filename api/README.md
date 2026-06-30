@@ -11,6 +11,8 @@ el resto de endpoints (models, predictions, …) más adelante.
 | `GET`  | `/healthz` | Healthcheck. |
 | `POST` | `/uploads/sign` | Devuelve una **Signed URL V4** para iniciar una subida *resumable* a `gs://<raw-bucket>/inbound/<model_id>/…`. El navegador sube el fichero directamente a GCS. |
 | `POST` | `/events` | Receptor de **Eventarc** (object finalized). Deduce el modelo del path y ejecuta el Cloud Run Job `etl-inbound-<env>` con overrides (`INBOUND_MODEL_ID`, `INBOUND_SOURCE_URI`, `INBOUND_BATCH_ID`). |
+| `GET`  | `/inferences?model=<id>` | Lista las subidas (lotes) de un modelo desde `inbound_data.inbound`, una por `batch_id` (fecha, fichero, nº de filas). Consulta agregada barata. |
+| `GET`  | `/inferences/{batch_id}` | Resumen de **calidad de datos** de un lote (filas, columnas, % completitud, nulos/distintos/min/max/media por columna, distribución de una columna). Incluye secciones `inference` y `drift` **stub a cero** para Vertex AI. |
 
 ### Flujo de subida (resumable)
 1. El front hace `POST /uploads/sign` → recibe `upload_url`, `method` y `headers`.
@@ -27,6 +29,8 @@ el resto de endpoints (models, predictions, …) más adelante.
 | `RAW_BUCKET` | — | Bucket de subida (`<project>-raw-data-bucket-<env>`). |
 | `INBOUND_PREFIX` | `inbound` | Carpeta de las subidas dentro del bucket. |
 | `INBOUND_JOB_NAME` | — | Job a ejecutar (`etl-inbound-<env>`). |
+| `BQ_INBOUND_DATASET` | `inbound_data` | Dataset BigQuery leído por `/inferences`. |
+| `BQ_INBOUND_TABLE` | `inbound` | Tabla BigQuery leída por `/inferences`. |
 | `ALLOWED_MODELS` | `credit,telco,paysim` | Modelos admitidos. |
 | `ALLOWED_ORIGINS` | `*` | Orígenes CORS permitidos. |
 | `SIGNED_URL_TTL_MINUTES` | `30` | Validez de la Signed URL. |
@@ -48,3 +52,7 @@ uvicorn app.main:app --reload --port 8080
 > La firma keyless usa la API IAM `signBlob`: la SA necesita
 > `roles/iam.serviceAccountTokenCreator` sobre sí misma (se concede en el
 > Bloque 4).
+
+> Para `/inferences` la SA necesita además leer BigQuery: `roles/bigquery.jobUser`
+> (proyecto) y `roles/bigquery.dataViewer` sobre el dataset `inbound_data` (se
+> conceden en el Bloque 4).

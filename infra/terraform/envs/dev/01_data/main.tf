@@ -267,6 +267,8 @@ module "api_service" {
     ALLOWED_ORIGINS        = "*"
     SIGNER_SERVICE_ACCOUNT = local.api_sa_email
     MAX_UPLOAD_MB          = "2048"
+    BQ_INBOUND_DATASET     = module.ds_inbound.dataset_id
+    BQ_INBOUND_TABLE       = module.tbl_inbound.table_id
   }
 }
 
@@ -277,6 +279,21 @@ resource "google_cloud_run_v2_job_iam_member" "api_run_inbound" {
   name     = module.etl_job_inbound.name
   role     = "roles/run.developer"
   member   = "serviceAccount:${local.api_sa_email}"
+}
+
+# Let the API read the inbound data back for the inference-history view:
+# jobUser to run queries (project level) + dataViewer scoped to the dataset.
+resource "google_project_iam_member" "api_bq_job_user" {
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${local.api_sa_email}"
+}
+
+resource "google_bigquery_dataset_iam_member" "api_inbound_viewer" {
+  project    = var.project_id
+  dataset_id = module.ds_inbound.dataset_id
+  role       = "roles/bigquery.dataViewer"
+  member     = "serviceAccount:${local.api_sa_email}"
 }
 
 # ---- Eventarc: GCS upload -> API /events ----

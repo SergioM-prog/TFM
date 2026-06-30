@@ -24,6 +24,11 @@ class Settings:
     # Cloud Run Job executed for each upload (etl-inbound-<env>).
     inbound_job_name: str = os.getenv("INBOUND_JOB_NAME", "")
 
+    # BigQuery dataset/table the inbound ETL loads into, read back by the
+    # inference-history endpoints.
+    inbound_dataset: str = os.getenv("BQ_INBOUND_DATASET", "inbound_data")
+    inbound_table: str = os.getenv("BQ_INBOUND_TABLE", "inbound")
+
     # Models the frontend may upload data for.
     allowed_models: list[str] = _csv_list(os.getenv("ALLOWED_MODELS", "credit,telco,paysim"))
 
