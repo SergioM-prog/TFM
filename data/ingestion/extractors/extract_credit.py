@@ -34,12 +34,23 @@ USECOLS = _TEXT_COLS + _NUMERIC_COLS
 _DTYPES = {**{c: "string" for c in _TEXT_COLS}, **{c: "float64" for c in _NUMERIC_COLS}}
 
 
-def extract_credit(gcs_uri: str = CREDIT_GCS_URI) -> pd.DataFrame | None:
+def extract_credit(
+    gcs_uri: str = CREDIT_GCS_URI, for_inference: bool = False
+) -> pd.DataFrame | None:
     fs = gcsfs.GCSFileSystem()
     gcs_path = gcs_uri.removeprefix("gs://")
     if not fs.exists(gcs_path):
         logger.warning("Credit file not found in GCS: %s — skipping", gcs_uri)
         return None
+
+    # Frontend uploads for inference arrive without the target source column
+    # (estado_prestamo), so drop it from the read selection to avoid a usecols
+    # mismatch; the transformer skips the target derivation accordingly.
+    usecols = USECOLS
+    dtypes = _DTYPES
+    if for_inference:
+        usecols = [c for c in USECOLS if c != "estado_prestamo"]
+        dtypes = {c: t for c, t in _DTYPES.items() if c != "estado_prestamo"}
 
     # Full in-memory load (not chunked): the training transformation needs
     # global statistics (median imputation) and the original row order
@@ -47,6 +58,6 @@ def extract_credit(gcs_uri: str = CREDIT_GCS_URI) -> pd.DataFrame | None:
     # Only the columns required by the model-ready output are read, dropping the
     # leakage columns (capital_pendiente, total_pagado, fecha_ultimo_pago, ...)
     # already at read time to keep memory bounded.
-    df = pd.read_csv(gcs_uri, sep=";", usecols=USECOLS, dtype=_DTYPES)
+    df = pd.read_csv(gcs_uri, sep=";", usecols=usecols, dtype=dtypes)
     logger.info("Extracted %d credit rows (full load)", len(df))
     return df

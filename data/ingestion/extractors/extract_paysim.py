@@ -23,12 +23,16 @@ USECOLS = [
 ]
 
 
-def extract_paysim(gcs_uri: str = PAYSIM_GCS_URI) -> pd.DataFrame | None:
+def extract_paysim(
+    gcs_uri: str = PAYSIM_GCS_URI, for_inference: bool = False
+) -> pd.DataFrame | None:
     fs = gcsfs.GCSFileSystem()
     gcs_path = gcs_uri.removeprefix("gs://")
     if not fs.exists(gcs_path):
         logger.warning("PaySim file not found in GCS: %s — skipping", gcs_uri)
         return None
-    df = pd.read_csv(gcs_uri, usecols=USECOLS, dtype=str, keep_default_na=False)
+    # Frontend uploads for inference arrive without the isFraud target column.
+    usecols = [c for c in USECOLS if c != "isFraud"] if for_inference else USECOLS
+    df = pd.read_csv(gcs_uri, usecols=usecols, dtype=str, keep_default_na=False)
     logger.info("Extracted %d paysim rows", len(df))
     return df

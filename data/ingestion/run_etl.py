@@ -16,6 +16,7 @@ import os
 import sys
 
 from .etl_credit import main as credit_main
+from .etl_inbound import main as inbound_main
 from .etl_paysim import main as paysim_main
 from .etl_telco import main as telco_main
 
@@ -26,6 +27,9 @@ ETLS = {
     "credit": credit_main,
     "telco": telco_main,
     "paysim": paysim_main,
+    # Frontend uploads for batch inference; parameterized via INBOUND_* env vars
+    # (model + source URI) rather than a fixed dataset/table.
+    "inbound": inbound_main,
 }
 
 

@@ -57,7 +57,14 @@ def _strip_pct(s: pd.Series) -> pd.Series:
     )
 
 
-def transform_credit(df: pd.DataFrame) -> pd.DataFrame:
+def transform_credit(df: pd.DataFrame, for_inference: bool = False) -> pd.DataFrame:
+    """Apply the credit model-ready transformation.
+
+    When ``for_inference`` is True the data comes from a frontend upload for
+    batch inference: it arrives without the target (and therefore without the
+    ``estado_prestamo`` column it is derived from), so the target step is
+    skipped and ``es_default`` is dropped from the output.
+    """
     df = df.copy()
 
     # --- 1. Numeric parsing of text columns ---
@@ -92,8 +99,9 @@ def transform_credit(df: pd.DataFrame) -> pd.DataFrame:
     # --- 5. Synthetic-data flag (by original row order) ---
     df["es_sintetico"] = (np.arange(len(df)) >= _SYNTHETIC_START_INDEX).astype(int)
 
-    # --- 6. Binary target from estado_prestamo ---
-    df["es_default"] = df["estado_prestamo"].isin(_DEFAULT_STATES).astype(int)
+    # --- 6. Binary target from estado_prestamo (skipped for inference) ---
+    if not for_inference:
+        df["es_default"] = df["estado_prestamo"].isin(_DEFAULT_STATES).astype(int)
 
     # --- 7. Feature engineering ---
     df["anios_historial_credito"] = (
@@ -108,9 +116,12 @@ def transform_credit(df: pd.DataFrame) -> pd.DataFrame:
         df["total_lineas_credito"] - df["lineas_credito_abiertas"]
     ).clip(lower=0)
 
-    result = df.reindex(columns=OUTPUT_COLUMNS)
+    output_columns = _NUMERIC_OUTPUT + _CATEGORICAL_OUTPUT
+    if not for_inference:
+        output_columns = output_columns + [TARGET]
+    result = df.reindex(columns=output_columns)
     logger.info(
-        "Transformed %d credit rows → %d model-ready columns",
-        len(result), result.shape[1],
+        "Transformed %d credit rows → %d model-ready columns%s",
+        len(result), result.shape[1], " (no target, inference)" if for_inference else "",
     )
     return result

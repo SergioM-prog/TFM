@@ -14,7 +14,12 @@ BQ_COLUMNS = [
 ]
 
 
-def transform_telco(df: pd.DataFrame) -> pd.DataFrame:
+def transform_telco(df: pd.DataFrame, for_inference: bool = False) -> pd.DataFrame:
+    """Apply the telco model-ready transformation.
+
+    When ``for_inference`` is True the upload arrives without the ``Churn``
+    target, so it is excluded from the output columns.
+    """
     df = df.copy()
 
     for col in df.select_dtypes(include=["object", "string"]).columns:
@@ -33,6 +38,7 @@ def transform_telco(df: pd.DataFrame) -> pd.DataFrame:
     df["MonthlyCharges"] = pd.to_numeric(df["MonthlyCharges"], errors="coerce")
 
     df = df.drop_duplicates().reset_index(drop=True)
-    df = df.reindex(columns=BQ_COLUMNS)
+    columns = [c for c in BQ_COLUMNS if c != "Churn"] if for_inference else BQ_COLUMNS
+    df = df.reindex(columns=columns)
     logger.info("Transformed %d telco rows", len(df))
     return df

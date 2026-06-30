@@ -12,7 +12,12 @@ BQ_COLUMNS = [
 ]
 
 
-def transform_paysim(df: pd.DataFrame) -> pd.DataFrame:
+def transform_paysim(df: pd.DataFrame, for_inference: bool = False) -> pd.DataFrame:
+    """Apply the paysim model-ready transformation.
+
+    When ``for_inference`` is True the upload arrives without the ``isFraud``
+    target, so it is excluded from the output columns.
+    """
     df = df.copy()
 
     for col in ["step", "isFraud"]:
@@ -23,6 +28,7 @@ def transform_paysim(df: pd.DataFrame) -> pd.DataFrame:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    df = df.reindex(columns=BQ_COLUMNS)
+    columns = [c for c in BQ_COLUMNS if c != "isFraud"] if for_inference else BQ_COLUMNS
+    df = df.reindex(columns=columns)
     logger.info("Transformed %d paysim rows", len(df))
     return df
