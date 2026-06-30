@@ -60,6 +60,19 @@ module "ml_monitoring" {
   labels                     = local.common_label
 }
 
+# Inbound data uploaded from the frontend for batch inference. A single generic
+# table serves every model: the rows land model-ready (same ETL transformations
+# as ingestion, target column excluded) with the raw payload stored as JSON.
+module "ds_inbound" {
+  source                     = "../../../modules/bigquery_dataset"
+  project_id                 = var.project_id
+  dataset_id                 = "inbound_data"
+  location                   = local.bq_location
+  description                = "Data uploaded from the frontend for batch inference"
+  delete_contents_on_destroy = local.is_dev
+  labels                     = local.common_label
+}
+
 # ---- Tables ----
 
 module "tbl_matches" {
@@ -118,6 +131,16 @@ module "tbl_data_drift" {
   dataset_id          = module.ml_monitoring.dataset_id
   table_id            = "data_drift"
   schema_file         = "data_drift.json"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+}
+
+module "tbl_inbound" {
+  source              = "../../../modules/bigquery_table"
+  project_id          = var.project_id
+  dataset_id          = module.ds_inbound.dataset_id
+  table_id            = "inbound"
+  schema_file         = "inbound.json"
   deletion_protection = !local.is_dev
   labels              = local.common_label
 }

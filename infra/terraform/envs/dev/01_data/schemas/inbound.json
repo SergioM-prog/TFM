@@ -1,0 +1,38 @@
+[
+  {
+    "name": "batch_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Unique identifier of the upload/processing run that produced this row (one per CSV uploaded from the frontend)"
+  },
+  {
+    "name": "model_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Model the data is meant to be inferred with: credit, telco or paysim (deduced from the GCS object prefix inbound/<model_id>/)"
+  },
+  {
+    "name": "source_file",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "GCS path of the uploaded CSV that originated this row (gs://.../inbound/<model_id>/<file>.csv)"
+  },
+  {
+    "name": "uploaded_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "Timestamp when the row was ingested into BigQuery by the inbound ETL run"
+  },
+  {
+    "name": "row_number",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Zero-based index of the row within the source CSV"
+  },
+  {
+    "name": "features",
+    "type": "JSON",
+    "mode": "NULLABLE",
+    "description": "Model-ready row after applying the same ETL transformations as ingestion (target column excluded). Schema-agnostic so a single table serves every model"
+  }
+]
