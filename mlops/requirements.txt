@@ -2,7 +2,6 @@
 # Instalar en el entorno desde el que se lanza el pipeline (no en el contenedor)
 google-cloud-aiplatform>=1.60,<2.0
 kfp>=2.7,<3.0
-kfp-google-cloud-pipeline-components>=2.14,<3.0
 google-cloud-bigquery>=3.20,<4.0
 google-cloud-storage>=2.16,<3.0
 google-cloud-scheduler>=2.13,<3.0   # programación automática con Cloud Scheduler

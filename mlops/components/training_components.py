@@ -6,13 +6,27 @@ viajan en config_json (DatasetPipelineConfig.to_json()).
 from kfp.dsl import component, Dataset, Model, Metrics, Output, Input
 
 
-# Imagen base compartida por todos los componentes de ML
-_BASE_IMAGE = "us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest"
+# Imagen base compartida por todos los componentes de ML.
+# Antes se usaba la imagen prebuilt de Vertex (scikit-learn-cpu.1-3), retirada por Google.
+# Usamos una imagen Python pública estable (la variante full incluye libgomp1 para LightGBM)
+# y declaramos el stack científico explícitamente en cada componente.
+_BASE_IMAGE = "python:3.10"
+
+# Stack científico que antes proveía la imagen base prebuilt.
+# scikit-learn se fija a 1.3.x para que los pickles del preprocessor (ColumnTransformer)
+# sean compatibles con el serving container de predicción prediction/sklearn-cpu.1-3.
+_SCI_STACK = [
+    "scikit-learn~=1.3.2",
+    "numpy<2.0",
+    "pandas>=2.0,<2.3",
+    "joblib>=1.3",
+    "pyarrow>=15.0",
+]
 
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["google-cloud-bigquery[pandas]>=3.20", "pyarrow>=15.0"],
+    packages_to_install=_SCI_STACK + ["google-cloud-bigquery[pandas]>=3.20"],
 )
 def extract_from_bigquery(
     project_id: str,
@@ -56,7 +70,7 @@ def extract_from_bigquery(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["pyarrow>=15.0"],
+    packages_to_install=_SCI_STACK,
 )
 def preprocess_and_split(
     train_test_data: Input[Dataset],
@@ -130,10 +144,9 @@ def preprocess_and_split(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=[
+    packages_to_install=_SCI_STACK + [
         "lightgbm>=4.4",
         "optuna>=3.6",
-        "pyarrow>=15.0",
         "google-cloud-aiplatform>=1.60",
         "google-cloud-storage>=2.16",
     ],
@@ -334,7 +347,7 @@ def train_lightgbm(
     print(f"Params guardados en artifact dir para herencia futura")
 
 
-@component(base_image=_BASE_IMAGE, packages_to_install=["lightgbm>=4.4", "pyarrow>=15.0"])
+@component(base_image=_BASE_IMAGE, packages_to_install=_SCI_STACK + ["lightgbm>=4.4"])
 def evaluate_model(
     test_data: Input[Dataset],
     model_artifact: Input[Model],
@@ -387,8 +400,8 @@ def evaluate_model(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["google-cloud-aiplatform>=1.60", "lightgbm>=4.4", "pyarrow>=15.0",
-                         "google-cloud-storage>=2.16"],
+    packages_to_install=_SCI_STACK + ["google-cloud-aiplatform>=1.60", "lightgbm>=4.4",
+                                      "google-cloud-storage>=2.16"],
 )
 def register_model_to_registry(
     model_artifact: Input[Model],
@@ -479,7 +492,7 @@ def register_model_to_registry(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["google-cloud-storage>=2.16", "pyarrow>=15.0"],
+    packages_to_install=_SCI_STACK + ["google-cloud-storage>=2.16"],
 )
 def save_reference_sample(
     train_test_data: Input[Dataset],

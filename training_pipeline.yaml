@@ -204,10 +204,11 @@ deploymentSpec:
         - -c
         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
-          \ python3 -m pip install --quiet --no-warn-script-location 'lightgbm>=4.4'\
-          \ 'pyarrow>=15.0'  &&  python3 -m pip install --quiet --no-warn-script-location\
-          \ 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
-          3.9\"' && \"$0\" \"$@\"\n"
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'lightgbm>=4.4'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
         - sh
         - -ec
         - 'program_path=$(mktemp -d)
@@ -242,7 +243,7 @@ deploymentSpec:
           \ lo lea\n    import json\n    thr_path = Path(model_artifact.path) / \"\
           optimal_threshold.json\"\n    thr_path.write_text(json.dumps({\"lgbm\":\
           \ opt_thr}))\n\n    return auc\n\n"
-        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+        image: python:3.10
     exec-extract-from-bigquery:
       container:
         args:
@@ -255,10 +256,11 @@ deploymentSpec:
         - -c
         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
-          \ python3 -m pip install --quiet --no-warn-script-location 'google-cloud-bigquery[pandas]>=3.20'\
-          \ 'pyarrow>=15.0'  &&  python3 -m pip install --quiet --no-warn-script-location\
-          \ 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
-          3.9\"' && \"$0\" \"$@\"\n"
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'google-cloud-bigquery[pandas]>=3.20'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
         - sh
         - -ec
         - 'program_path=$(mktemp -d)
@@ -289,7 +291,7 @@ deploymentSpec:
           \    df_sim.to_parquet(simulation_data.path, index=False)\n\n    print(f\"\
           Train+Test: {len(df_traintest):,} filas\")\n    print(f\"Simulaci\xF3n:\
           \ {len(df_sim):,} filas \u2014 exportado para monitorizaci\xF3n\")\n\n"
-        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+        image: python:3.10
     exec-preprocess-and-split:
       container:
         args:
@@ -302,10 +304,11 @@ deploymentSpec:
         - -c
         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
-          \ python3 -m pip install --quiet --no-warn-script-location 'pyarrow>=15.0'\
-          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
-          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
-          $0\" \"$@\"\n"
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0'  &&  python3\
+          \ -m pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps'\
+          \ 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\
+          \n"
         - sh
         - -ec
         - 'program_path=$(mktemp -d)
@@ -352,7 +355,7 @@ deploymentSpec:
           \ index=False)\n\n    print(f\"Train: {len(df_train):,}  |  Test: {len(df_test):,}\"\
           )\n    print(f\"Features: {len(NUM_COLS)} num\xE9ricas + {len(CAT_COLS)}\
           \ categ\xF3ricas\")\n\n"
-        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+        image: python:3.10
     exec-register-model-to-registry:
       container:
         args:
@@ -365,11 +368,11 @@ deploymentSpec:
         - -c
         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
-          \ python3 -m pip install --quiet --no-warn-script-location 'google-cloud-aiplatform>=1.60'\
-          \ 'lightgbm>=4.4' 'pyarrow>=15.0' 'google-cloud-storage>=2.16'  &&  python3\
-          \ -m pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps'\
-          \ 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\
-          \n"
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'google-cloud-aiplatform>=1.60'\
+          \ 'lightgbm>=4.4' 'google-cloud-storage>=2.16'  &&  python3 -m pip install\
+          \ --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
         - sh
         - -ec
         - 'program_path=$(mktemp -d)
@@ -427,7 +430,7 @@ deploymentSpec:
           \   model.add_version_aliases([\"champion\"])\n        print(\"  Primera\
           \ versi\xF3n \u2192 alias 'champion' asignado autom\xE1ticamente\")\n\n\
           \    return model.resource_name\n\n"
-        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+        image: python:3.10
     exec-save-reference-sample:
       container:
         args:
@@ -440,10 +443,11 @@ deploymentSpec:
         - -c
         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
-          \ python3 -m pip install --quiet --no-warn-script-location 'google-cloud-storage>=2.16'\
-          \ 'pyarrow>=15.0'  &&  python3 -m pip install --quiet --no-warn-script-location\
-          \ 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
-          3.9\"' && \"$0\" \"$@\"\n"
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'google-cloud-storage>=2.16'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
         - sh
         - -ec
         - 'program_path=$(mktemp -d)
@@ -473,7 +477,7 @@ deploymentSpec:
           \        buf, content_type=\"application/octet-stream\"\n    )\n    print(f\"\
           Muestra de referencia ({n:,} filas) guardada \u2192 {reference_gcs_uri}\"\
           )\n\n"
-        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+        image: python:3.10
     exec-train-lightgbm:
       container:
         args:
@@ -486,8 +490,9 @@ deploymentSpec:
         - -c
         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
-          \ python3 -m pip install --quiet --no-warn-script-location 'lightgbm>=4.4'\
-          \ 'optuna>=3.6' 'pyarrow>=15.0' 'google-cloud-aiplatform>=1.60' 'google-cloud-storage>=2.16'\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'lightgbm>=4.4'\
+          \ 'optuna>=3.6' 'google-cloud-aiplatform>=1.60' 'google-cloud-storage>=2.16'\
           \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
           \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
           $0\" \"$@\"\n"
@@ -623,7 +628,7 @@ deploymentSpec:
           \ / \"lgbm_params.json\").write_text(json.dumps(resolved_params, indent=2))\n\
           \    print(f\"Params guardados en artifact dir para herencia futura\")\n\
           \n"
-        image: us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest
+        image: python:3.10
 pipelineInfo:
   description: Entrena y registra un modelo LightGBM desde BigQuery (dataset-agnostic)
   name: tfm-training

@@ -9,15 +9,19 @@ para ser completamente agnóstico al dataset concreto.
 """
 from kfp.dsl import component, Dataset, Model, Metrics, HTML, Output, Input
 
-_BASE_IMAGE = "us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest"
+# La imagen prebuilt de Vertex (scikit-learn-cpu.1-3) fue retirada por Google.
+# Usamos una imagen Python pública estable y declaramos las dependencias por componente.
+_BASE_IMAGE = "python:3.10"
+
+# pandas/numpy compartidos (evidently fija scikit-learn/numpy por su cuenta).
+_PANDAS = ["pandas>=2.0,<2.3", "numpy<2.0", "pyarrow>=15.0"]
 
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=[
+    packages_to_install=_PANDAS + [
         "google-cloud-storage>=2.16",
         "google-cloud-bigquery[pandas]>=3.20",
-        "pyarrow>=15.0",
     ],
 )
 def load_reference_data(
@@ -53,10 +57,9 @@ def load_reference_data(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=[
+    packages_to_install=_PANDAS + [
         "google-cloud-bigquery[pandas]>=3.20",
         "google-cloud-storage>=2.16",
-        "pyarrow>=15.0",
     ],
 )
 def load_new_production_batch(
@@ -120,10 +123,9 @@ def load_new_production_batch(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=[
+    packages_to_install=_PANDAS + [
         "evidently>=0.4.30",
         "google-cloud-storage>=2.16",
-        "pyarrow>=15.0",
     ],
 )
 def run_evidently_drift_report(
