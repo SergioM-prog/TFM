@@ -182,6 +182,7 @@ gcloud services enable \
   eventarc.googleapis.com \
   pubsub.googleapis.com \
   iamcredentials.googleapis.com \
+  cloudresourcemanager.googleapis.com \
   --project="$PROJECT_ID"
 echo "APIs enabled."
 

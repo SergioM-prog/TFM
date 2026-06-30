@@ -35,8 +35,42 @@ BigQuery  <tema>_data.<tabla>   ←  consumido por el entrenamiento de modelos
   define Terraform.
 
 Una **única imagen** contiene los tres ETL; el dispatcher `run_etl.py` elige cuál
-ejecutar según `--dataset {credit,telco,paysim}`. Terraform crea **un Cloud Run
-Job por dataset**, todos con esa misma imagen.
+ejecutar según `--dataset {credit,telco,paysim,inbound}`. Terraform crea **un
+Cloud Run Job por dataset**, todos con esa misma imagen.
+
+---
+
+## 📥 Inferencia batch desde el frontend (inbound)
+
+El panel permite **adjuntar un CSV con nuevos registros a inferir**. El flujo es
+serverless de principio a fin y **reutiliza las mismas transformaciones del ETL**
+(el CSV es el *hold-out* de test del dataset, idéntico al original pero **sin la
+columna target**):
+
+```
+Frontend ──(1) POST /uploads/sign──► API (Cloud Run service)
+   │                                  └─ Signed URL V4 (resumable)
+   └──(2) PUT directo a GCS (XHR, progreso, segundo plano)──►
+         gs://<raw-bucket>/inbound/<modelo>/<ts>-<fichero>.csv
+                                          │ Eventarc (object finalized)
+                                          ▼
+                              API  POST /events  ──► run.jobs (overrides)
+                                          ▼
+              ETL Job  etl-inbound-<env>  (MISMA imagen, --dataset inbound)
+                 extract(GCS) → transform_<modelo> (sin target) → load
+                                          ▼
+                       BigQuery  inbound_data.inbound  (metadatos + features JSON)
+```
+
+- **API** (`api/`, FastAPI): firma la subida (`/uploads/sign`) y recibe el evento
+  de Eventarc (`/events`), que ejecuta el Job de inbound con el modelo y la URI
+  del objeto como overrides de entorno.
+- **Subida resumable**: el navegador sube el fichero directo a GCS (progreso real,
+  en segundo plano, sin pasar por la API), gracias a una Signed URL keyless
+  (firma vía IAM `signBlob`) y al CORS del bucket.
+- **Tabla `inbound`** genérica: una sola tabla para los 3 modelos, con metadatos
+  (`batch_id`, `model_id`, `source_file`, `uploaded_at`, `row_number`) y la fila
+  *model-ready* como `JSON`.
 
 ---
 
@@ -63,8 +97,8 @@ Job por dataset**, todos con esa misma imagen.
 
 ```
 TFM-IA-DATA/
-├── deploy.sh                 # Despliegue en GCP: APIs, imagen, infra, jobs
-├── docker-compose.yaml       # Local: frontend + runner ETL on-demand
+├── deploy.sh                 # Despliegue en GCP: APIs, imágenes, infra, jobs
+├── docker-compose.yaml       # Local: frontend + API + runner ETL on-demand
 ├── .env.example              # Plantilla de variables (copiar a .env)
 │
 ├── datasets/                 # CSV originales (fuente única); grandes gitignored
@@ -72,18 +106,22 @@ TFM-IA-DATA/
 │
 ├── data/
 │   ├── ingestion/            # ETL (imagen Cloud Run)
-│   │   ├── run_etl.py        # Dispatcher: --dataset {credit,telco,paysim}
-│   │   ├── etl_*.py          # Un entrypoint por tema
+│   │   ├── run_etl.py        # Dispatcher: --dataset {credit,telco,paysim,inbound}
+│   │   ├── etl_*.py          # Un entrypoint por tema (+ etl_inbound)
 │   │   ├── extractors/  transformers/  loaders/
 │   │   ├── Dockerfile  requirements.txt
 │   │   └── .dockerignore
 │   ├── exploration/          # EDA por tema (notebooks) — fuente del FE de crédito
 │   └── transformation/       # Proyecto dbt LEGACY — no se usa (ver nota)
 │
+├── api/                      # Backend FastAPI (Cloud Run): firma de subidas + Eventarc
+│   ├── app/                  # main · config · schemas · routers/ · services/
+│   └── Dockerfile  requirements.txt
+│
 ├── ml/                       # Entrenamiento por tema (credit, telco, paysim, football)
 ├── impagos/                  # Notebook de modelado de crédito + artefactos MLOps
 ├── mlops/                    # Configs/pipelines de entrenamiento y monitorización
-├── frontend/                 # Panel MLOps (React + Nginx)
+├── frontend/                 # Panel MLOps (React + Nginx); env-config.js en runtime
 │
 └── infra/terraform/          # Infraestructura como código
     ├── modules/              # gcs · bigquery_dataset · bigquery_table
@@ -104,28 +142,40 @@ TFM-IA-DATA/
 Diseño de **módulos reutilizables + capas por entorno**. El estado se guarda en
 un bucket GCS (`<project>-tfstate`, con versioning); cada capa usa su prefijo.
 
-- **`00_base`** — bucket de datos raw, bucket de artefactos de modelo, repositorio
-  de **Artifact Registry** para la imagen del ETL, y la **Service Account** de
-  runtime (`etl-runner-<env>`) con permisos de BigQuery (dataEditor + jobUser) y
-  lectura del bucket raw.
+- **`00_base`** — bucket de datos raw (con **CORS** para subidas del navegador),
+  bucket de artefactos de modelo, repositorio de **Artifact Registry** para las
+  imágenes, y dos **Service Accounts** de runtime: `etl-runner-<env>` (BigQuery
+  dataEditor + jobUser y lectura del bucket raw) y `api-<env>` (firma keyless con
+  `signBlob` sobre sí misma y escritura en el bucket raw).
 - **`01_data`** — datasets y tablas de BigQuery (esquemas explícitos en
-  `schemas/*.json`, que reflejan la salida transformada), los **3 Cloud Run
-  Jobs** (misma imagen, distinto `--dataset`) y el **Cloud Run Service** del
-  frontend:
+  `schemas/*.json`, que reflejan la salida transformada), los **4 Cloud Run
+  Jobs** (misma imagen, distinto `--dataset`), el **Cloud Run Service** del
+  frontend, el **Service** de la API y el **trigger de Eventarc**:
 
 | Recurso | tipo | dataset/puerto | CPU / RAM | timeout |
 |---|---|---|---|---|
 | `etl-credit-<env>` | Job | credit | 4 / 16Gi | 600s |
 | `etl-paysim-<env>` | Job | paysim | 2 / 4Gi | 300s |
 | `etl-telco-<env>` | Job | telco | 1 / 1Gi | 180s |
+| `etl-inbound-<env>` | Job | inbound | 2 / 8Gi | 600s |
 | `frontend-<env>` | Service | :80 (público) | 1 / 512Mi | — |
+| `api-<env>` | Service | :8080 (público) | 1 / 512Mi | — |
 
 El `timeout` por tarea es la **medida de seguridad** de los jobs: si uno se
 atasca, Cloud Run lo detiene al alcanzar el límite. El de crédito es mayor porque
 carga el CSV de ~1,1 GB completo en memoria (replica fielmente las medianas
-globales y el flag `es_sintetico` del entrenamiento). El frontend es público y
-**scale-to-zero** (no cuesta nada cuando nadie lo visita); hoy sirve datos mock y
-se conectará a BigQuery más adelante.
+globales y el flag `es_sintetico` del entrenamiento). El frontend y la API son
+públicos y **scale-to-zero** (no cuestan nada cuando nadie los visita); el
+frontend sirve datos mock y la API ya cubre la subida de CSV.
+
+> Además se crea el dataset **`inbound_data`** con la tabla `inbound`, y un
+> **trigger de Eventarc** (`inbound-upload-<env>`) sobre *object finalized* del
+> bucket raw que invoca `POST /events` de la API. El prefijo `inbound/<modelo>/`
+> se filtra en el propio handler.
+
+> **Seguridad (dev):** la API es pública, por lo que `/events` queda abierto. Para
+> un TFM en dev es aceptable; en producción conviene separar el endpoint o validar
+> el token OIDC de Eventarc.
 
 > Solo `dev` está cableado con recursos. `prod` mantiene la estructura de carpetas
 > pero aún sin recursos cloud.
@@ -156,15 +206,16 @@ Fases (idempotentes):
 | Fase | Descripción |
 |---|---|
 | 0 | Crea el bucket de estado de Terraform (con versioning) |
-| 1 | Habilita APIs: bigquery, storage, artifactregistry, cloudbuild, run |
-| 2 | Aplica `00_base` (buckets + Artifact Registry + Service Account) |
-| 3 | Construye y publica las imágenes del ETL y del frontend con Cloud Build |
+| 1 | Habilita APIs: bigquery, storage, artifactregistry, cloudbuild, run, eventarc, pubsub, iamcredentials, cloudresourcemanager |
+| 2 | Aplica `00_base` (buckets + CORS + Artifact Registry + Service Accounts) |
+| 3 | Construye y publica las imágenes del ETL, el frontend y la API con Cloud Build |
 | 4 | Sube los CSV de `datasets/` al bucket raw (mapeo carpeta→prefijo) |
-| 5 | Aplica `01_data` (tablas BigQuery + Cloud Run Jobs + frontend) |
+| 5 | Aplica `01_data` (tablas BigQuery + Cloud Run Jobs + frontend + API + Eventarc) |
 | 6 | (Opcional) ejecuta los Cloud Run Jobs |
 
 En `dev` se ofrece `terraform destroy` al final. Tras la fase 5, `deploy.sh`
-imprime la URL pública del frontend (`Frontend deployed at: https://…run.app`).
+imprime las URLs públicas del frontend (`Frontend deployed at: https://…run.app`)
+y de la API (`API deployed at: https://…run.app`).
 
 Ejecutar un job manualmente más tarde:
 ```bash
@@ -181,22 +232,28 @@ cp .env.example .env     # rellena GCP_PROJECT_ID y GCS_BUCKET
 # Frontend (panel MLOps) en http://localhost:8080
 docker compose up frontend
 
+# API (FastAPI) en http://localhost:8000 (docs en /docs)
+docker compose up api
+
 # Ejecutar un ETL localmente (lee de GCS, carga BigQuery; usa tus credenciales
 # ADC montadas). Requiere los CSV ya subidos al bucket.
 docker compose run --rm etl --dataset telco
 ```
 
-> El servicio `etl` no arranca con `docker compose up` (está en el profile `etl`);
-> se ejecuta bajo demanda, igual que un Cloud Run Job.
+> Los servicios `etl` y `api` no arrancan con `docker compose up` (van en sus
+> profiles `etl` / `api`). Nota: la firma keyless de Signed URLs requiere una
+> identidad de Service Account; con ADC de usuario el endpoint `/uploads/sign`
+> no puede firmar (en la nube sí, con la SA `api-<env>`).
 
 ---
 
 ## 🛠️ Stack tecnológico
 
-- **Datos / cloud:** Google BigQuery, Cloud Storage, Artifact Registry, Cloud Run.
+- **Datos / cloud:** Google BigQuery, Cloud Storage, Artifact Registry, Cloud Run, Eventarc.
 - **ETL:** Python 3.11 — `pandas`, `numpy`, `gcsfs`, `google-cloud-bigquery`, `pyarrow`.
+- **API:** Python 3.11 — FastAPI, `google-cloud-storage` (Signed URLs), `google-cloud-run`.
 - **Infraestructura:** Terraform (módulos GCS + BigQuery + Artifact Registry + Cloud Run).
 - **ML:** scikit-learn, LightGBM (notebooks y scripts en `ml/` e `impagos/`).
-- **Frontend:** React + Nginx (panel MLOps, datos mock por ahora).
+- **Frontend:** React + Nginx (panel MLOps; datos mock + subida de CSV real a la API).
 - **Fuentes:** fútbol (Kaggle / football-data.co.uk), impago de crédito, churn telco
   (Kaggle / IBM) y fraude PaySim.
