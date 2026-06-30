@@ -40,13 +40,16 @@ def promote_challenger_to_champion(project_id: str, region: str, model_display_n
         print("Cancelado.")
         return
 
+    # Los aliases se gestionan vía ModelRegistry, no sobre el objeto Model.
+    registry = challenger.versioning_registry
+
     # Quitar alias 'champion' al modelo anterior
     if champion:
-        champion.remove_version_aliases(["champion"])
+        registry.remove_version_aliases(target_aliases=["champion"], version=champion.version_id)
 
     # Asignar 'champion' al challenger y quitar 'challenger'
-    challenger.add_version_aliases(["champion"])
-    challenger.remove_version_aliases(["challenger"])
+    registry.add_version_aliases(new_aliases=["champion"], version=challenger.version_id)
+    registry.remove_version_aliases(target_aliases=["challenger"], version=challenger.version_id)
 
     print(f"Versión {challenger.version_id} promovida a 'champion'.")
     print("El endpoint de producción puede ahora apuntar al alias 'champion' sin cambiar la URL.")

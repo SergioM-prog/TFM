@@ -75,6 +75,9 @@ def training_pipeline(
         sim_fraction = sim_fraction,
         random_state = random_state,
     )
+    # La tabla completa se carga en pandas (varios GB); la máquina por defecto
+    # (e2-standard-4, 16 GB) provoca OOM. Vertex mapea estos límites a una máquina mayor.
+    extract_task.set_cpu_limit("4").set_memory_limit("32G")
 
     # ── Paso 2: Guardar muestra de referencia (en paralelo con preprocess) ────
     ref_task = save_reference_sample(
@@ -92,6 +95,7 @@ def training_pipeline(
         test_fraction   = test_fraction,
         random_state    = random_state,
     )
+    preprocess_task.set_cpu_limit("4").set_memory_limit("32G")
 
     # ── Paso 4: Entrenar LightGBM (Estrategia B) ──────────────────────────────
     train_task = train_lightgbm(
@@ -107,6 +111,7 @@ def training_pipeline(
         region                  = region,
         config_json             = config_json,
     )
+    train_task.set_cpu_limit("8").set_memory_limit("32G")
 
     # ── Paso 5: Evaluar ───────────────────────────────────────────────────────
     eval_task = evaluate_model(

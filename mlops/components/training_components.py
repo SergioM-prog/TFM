@@ -89,6 +89,7 @@ def preprocess_and_split(
     Serializa el preprocesador ajustado como artefacto para reutilizarlo
     en inferencia y en el endpoint de Vertex AI.
     """
+    import numpy as np
     import pandas as pd
     import joblib
     from pathlib import Path
@@ -108,6 +109,11 @@ def preprocess_and_split(
         "tipo_vivienda",
     ]
     NUM_COLS = [c for c in df.columns if c not in CAT_COLS + [target_col]]
+
+    # Algunos ratios derivados contienen inf (división por cero). El SimpleImputer
+    # mediana rechaza inf ("Input X contains infinity"), así que lo convertimos a NaN
+    # para que el imputer lo trate como valor faltante. Mismo criterio que el backend.
+    df[NUM_COLS] = df[NUM_COLS].replace([np.inf, -np.inf], np.nan)
 
     df_train, df_test = train_test_split(
         df,
@@ -472,20 +478,23 @@ def register_model_to_registry(
     print(f"  Versión:  {model.version_id}")
     print(f"  AUC:      {auc:.4f}")
     print(f"  Umbral:   {opt_thr['lgbm']:.4f}")
+    # Gestión de aliases vía ModelRegistry: la API correcta vive en
+    # model.versioning_registry, NO en el objeto Model (que no tiene add_version_aliases).
+    registry = model.versioning_registry
+    registry.add_version_aliases(new_aliases=["challenger"], version=model.version_id)
     print("  Alias asignado: 'challenger'  (promueve a 'champion' tras validación manual)")
 
-    # Asignar alias 'challenger' a esta versión
-    model.add_version_aliases(["challenger"])
-
-    # Si es la primera versión, promover directamente a champion
+    # Si todavía no existe ningún champion, promover esta versión automáticamente.
+    # (Más robusto que 'len(versiones)==1': funciona también en reruns.)
     all_versions = aiplatform.Model.list(
         filter=f'display_name="{model_display_name}"',
         project=project_id,
         location=region,
     )
-    if len(all_versions) == 1:
-        model.add_version_aliases(["champion"])
-        print("  Primera versión → alias 'champion' asignado automáticamente")
+    has_champion = any("champion" in (m.version_aliases or []) for m in all_versions)
+    if not has_champion:
+        registry.add_version_aliases(new_aliases=["champion"], version=model.version_id)
+        print("  Sin champion previo → alias 'champion' asignado automáticamente")
 
     return model.resource_name
 

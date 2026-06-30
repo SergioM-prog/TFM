@@ -292,6 +292,11 @@ deploymentSpec:
           Train+Test: {len(df_traintest):,} filas\")\n    print(f\"Simulaci\xF3n:\
           \ {len(df_sim):,} filas \u2014 exportado para monitorizaci\xF3n\")\n\n"
         image: python:3.10
+        resources:
+          cpuLimit: 4.0
+          memoryLimit: 32.0
+          resourceCpuLimit: '4'
+          resourceMemoryLimit: 32G
     exec-preprocess-and-split:
       container:
         args:
@@ -329,19 +334,24 @@ deploymentSpec:
           \ para num\xE9ricas\n      - SimpleImputer moda para categ\xF3ricas\n  \
           \  Serializa el preprocesador ajustado como artefacto para reutilizarlo\n\
           \    en inferencia y en el endpoint de Vertex AI.\n    \"\"\"\n    import\
-          \ pandas as pd\n    import joblib\n    from pathlib import Path\n    from\
-          \ sklearn.compose import ColumnTransformer\n    from sklearn.impute import\
-          \ SimpleImputer\n    from sklearn.pipeline import Pipeline\n    from sklearn.preprocessing\
-          \ import OrdinalEncoder\n    from sklearn.model_selection import train_test_split\n\
-          \n    df = pd.read_parquet(train_test_data.path)\n\n    CAT_COLS = [\n \
-          \       \"finalidad_prestamo\",\n        \"estado_verificacion_ingresos\"\
+          \ numpy as np\n    import pandas as pd\n    import joblib\n    from pathlib\
+          \ import Path\n    from sklearn.compose import ColumnTransformer\n    from\
+          \ sklearn.impute import SimpleImputer\n    from sklearn.pipeline import\
+          \ Pipeline\n    from sklearn.preprocessing import OrdinalEncoder\n    from\
+          \ sklearn.model_selection import train_test_split\n\n    df = pd.read_parquet(train_test_data.path)\n\
+          \n    CAT_COLS = [\n        \"finalidad_prestamo\",\n        \"estado_verificacion_ingresos\"\
           ,\n        \"tipo_solicitud\",\n        \"grado_riesgo\",\n        \"tipo_vivienda\"\
           ,\n    ]\n    NUM_COLS = [c for c in df.columns if c not in CAT_COLS + [target_col]]\n\
-          \n    df_train, df_test = train_test_split(\n        df,\n        test_size=test_fraction,\n\
-          \        stratify=df[target_col],\n        random_state=random_state,\n\
-          \    )\n\n    categorical_transformer = Pipeline([\n        (\"imputer\"\
-          , SimpleImputer(strategy=\"most_frequent\")),\n        (\"encoder\", OrdinalEncoder(handle_unknown=\"\
-          use_encoded_value\", unknown_value=-1)),\n    ])\n\n    preprocessor = ColumnTransformer([\n\
+          \n    # Algunos ratios derivados contienen inf (divisi\xF3n por cero). El\
+          \ SimpleImputer\n    # mediana rechaza inf (\"Input X contains infinity\"\
+          ), as\xED que lo convertimos a NaN\n    # para que el imputer lo trate como\
+          \ valor faltante. Mismo criterio que el backend.\n    df[NUM_COLS] = df[NUM_COLS].replace([np.inf,\
+          \ -np.inf], np.nan)\n\n    df_train, df_test = train_test_split(\n     \
+          \   df,\n        test_size=test_fraction,\n        stratify=df[target_col],\n\
+          \        random_state=random_state,\n    )\n\n    categorical_transformer\
+          \ = Pipeline([\n        (\"imputer\", SimpleImputer(strategy=\"most_frequent\"\
+          )),\n        (\"encoder\", OrdinalEncoder(handle_unknown=\"use_encoded_value\"\
+          , unknown_value=-1)),\n    ])\n\n    preprocessor = ColumnTransformer([\n\
           \        (\"num\", SimpleImputer(strategy=\"median\"), NUM_COLS),\n    \
           \    (\"cat\", categorical_transformer, CAT_COLS),\n    ], remainder=\"\
           drop\")\n\n    X_train = preprocessor.fit_transform(df_train[NUM_COLS +\
@@ -356,6 +366,11 @@ deploymentSpec:
           )\n    print(f\"Features: {len(NUM_COLS)} num\xE9ricas + {len(CAT_COLS)}\
           \ categ\xF3ricas\")\n\n"
         image: python:3.10
+        resources:
+          cpuLimit: 4.0
+          memoryLimit: 32.0
+          resourceCpuLimit: '4'
+          resourceMemoryLimit: 32G
     exec-register-model-to-registry:
       container:
         args:
@@ -421,15 +436,20 @@ deploymentSpec:
           \    )\n\n    print(f\"Modelo registrado: {model.resource_name}\")\n   \
           \ print(f\"  Versi\xF3n:  {model.version_id}\")\n    print(f\"  AUC:   \
           \   {auc:.4f}\")\n    print(f\"  Umbral:   {opt_thr['lgbm']:.4f}\")\n  \
-          \  print(\"  Alias asignado: 'challenger'  (promueve a 'champion' tras validaci\xF3\
-          n manual)\")\n\n    # Asignar alias 'challenger' a esta versi\xF3n\n   \
-          \ model.add_version_aliases([\"challenger\"])\n\n    # Si es la primera\
-          \ versi\xF3n, promover directamente a champion\n    all_versions = aiplatform.Model.list(\n\
-          \        filter=f'display_name=\"{model_display_name}\"',\n        project=project_id,\n\
-          \        location=region,\n    )\n    if len(all_versions) == 1:\n     \
-          \   model.add_version_aliases([\"champion\"])\n        print(\"  Primera\
-          \ versi\xF3n \u2192 alias 'champion' asignado autom\xE1ticamente\")\n\n\
-          \    return model.resource_name\n\n"
+          \  # Gesti\xF3n de aliases v\xEDa ModelRegistry: la API correcta vive en\n\
+          \    # model.versioning_registry, NO en el objeto Model (que no tiene add_version_aliases).\n\
+          \    registry = model.versioning_registry\n    registry.add_version_aliases(new_aliases=[\"\
+          challenger\"], version=model.version_id)\n    print(\"  Alias asignado:\
+          \ 'challenger'  (promueve a 'champion' tras validaci\xF3n manual)\")\n\n\
+          \    # Si todav\xEDa no existe ning\xFAn champion, promover esta versi\xF3\
+          n autom\xE1ticamente.\n    # (M\xE1s robusto que 'len(versiones)==1': funciona\
+          \ tambi\xE9n en reruns.)\n    all_versions = aiplatform.Model.list(\n  \
+          \      filter=f'display_name=\"{model_display_name}\"',\n        project=project_id,\n\
+          \        location=region,\n    )\n    has_champion = any(\"champion\" in\
+          \ (m.version_aliases or []) for m in all_versions)\n    if not has_champion:\n\
+          \        registry.add_version_aliases(new_aliases=[\"champion\"], version=model.version_id)\n\
+          \        print(\"  Sin champion previo \u2192 alias 'champion' asignado\
+          \ autom\xE1ticamente\")\n\n    return model.resource_name\n\n"
         image: python:3.10
     exec-save-reference-sample:
       container:
@@ -629,6 +649,11 @@ deploymentSpec:
           \    print(f\"Params guardados en artifact dir para herencia futura\")\n\
           \n"
         image: python:3.10
+        resources:
+          cpuLimit: 8.0
+          memoryLimit: 32.0
+          resourceCpuLimit: '8'
+          resourceMemoryLimit: 32G
 pipelineInfo:
   description: Entrena y registra un modelo LightGBM desde BigQuery (dataset-agnostic)
   name: tfm-training
