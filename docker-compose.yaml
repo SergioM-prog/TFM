@@ -17,6 +17,22 @@ services:
       # can authenticate. On Windows set GCLOUD_CONFIG_DIR to %APPDATA%\gcloud.
       - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/root/.config/gcloud:ro
 
+  # Backend API (FastAPI). Signs GCS upload URLs and receives Eventarc events.
+  # On the "api" profile (not started by `docker compose up`): run on demand with
+  #   docker compose up api
+  # Needs ADC mounted for GCP access. Note: keyless URL signing requires a
+  # service-account identity; with plain user ADC the /uploads/sign endpoint
+  # cannot sign (set SIGNER_SERVICE_ACCOUNT + impersonation or a key for that).
+  api:
+    build: api
+    container_name: mlops_api_container
+    env_file: .env
+    profiles: ["api"]
+    ports:
+      - "${API_PORT:-8000}:8080"
+    volumes:
+      - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/root/.config/gcloud:ro
+
   # Frontend (MLOps panel). Multi-stage build (Node -> Nginx) serving the React
   # SPA on the host port. It does not depend on the data layer: today it uses
   # mock data; when the API exists it will connect via VITE_API_BASE_URL.

@@ -14,11 +14,17 @@ output "etl_jobs" {
   value = [
     module.etl_job_credit.name,
     module.etl_job_paysim.name,
-    module.etl_job_telco.name
+    module.etl_job_telco.name,
+    module.etl_job_inbound.name
   ]
 }
 
 output "frontend_url" {
   description = "Public URL of the frontend Cloud Run service."
   value       = module.frontend_service.uri
+}
+
+output "api_url" {
+  description = "Public URL of the backend API Cloud Run service."
+  value       = module.api_service.uri
 }

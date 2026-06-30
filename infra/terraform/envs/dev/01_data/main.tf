@@ -6,6 +6,7 @@ locals {
   # Deterministic references to 00_base resources (keeps layers decoupled).
   raw_bucket_name     = "${var.project_id}-raw-data-bucket-${var.environment}"
   etl_runner_sa_email = "etl-runner-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
+  api_sa_email        = "api-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
 }
 
 # ---- Datasets (one per theme) ----
@@ -211,6 +212,135 @@ module "etl_job_telco" {
     BQ_TABLE_ID    = "telco_customers"
   }
   depends_on = [module.tbl_telco]
+}
+
+# Inbound inference job: same image, mode --dataset inbound. The model id and
+# the uploaded object's URI are injected per execution by the API as env
+# overrides (INBOUND_MODEL_ID / INBOUND_SOURCE_URI), so the static env only
+# sets the BigQuery target. Sized for the largest hold-out split (credit).
+module "etl_job_inbound" {
+  source              = "../../../modules/cloud_run_job"
+  project_id          = var.project_id
+  location            = var.region
+  name                = "etl-inbound-${var.environment}"
+  image               = var.image_uri
+  args                = ["--dataset", "inbound"]
+  service_account     = local.etl_runner_sa_email
+  cpu                 = "2"
+  memory              = "8Gi"
+  timeout             = "600s"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+  env = {
+    GCP_PROJECT_ID = var.project_id
+    GCS_BUCKET     = local.raw_bucket_name
+    BQ_DATASET_ID  = "inbound_data"
+    BQ_TABLE_ID    = "inbound"
+  }
+  depends_on = [module.tbl_inbound]
+}
+
+# ---- Backend API Cloud Run Service ----
+
+module "api_service" {
+  source                = "../../../modules/cloud_run_service"
+  project_id            = var.project_id
+  location              = var.region
+  name                  = "api-${var.environment}"
+  image                 = var.api_image_uri
+  container_port        = 8080
+  cpu                   = "1"
+  memory                = "512Mi"
+  min_instances         = 0
+  max_instances         = 2
+  allow_unauthenticated = true
+  service_account       = local.api_sa_email
+  deletion_protection   = !local.is_dev
+  labels                = local.common_label
+  env = {
+    GCP_PROJECT_ID         = var.project_id
+    GCP_REGION             = var.region
+    RAW_BUCKET             = local.raw_bucket_name
+    INBOUND_PREFIX         = "inbound"
+    INBOUND_JOB_NAME       = module.etl_job_inbound.name
+    ALLOWED_MODELS         = "credit,telco,paysim"
+    ALLOWED_ORIGINS        = "*"
+    SIGNER_SERVICE_ACCOUNT = local.api_sa_email
+    MAX_UPLOAD_MB          = "2048"
+  }
+}
+
+# Let the API run the inbound job with env overrides (run.jobs.runWithOverrides).
+resource "google_cloud_run_v2_job_iam_member" "api_run_inbound" {
+  project  = var.project_id
+  location = var.region
+  name     = module.etl_job_inbound.name
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${local.api_sa_email}"
+}
+
+# ---- Eventarc: GCS upload -> API /events ----
+
+data "google_project" "current" {
+  project_id = var.project_id
+}
+
+# Cloud Storage events are delivered through Pub/Sub: the GCS service agent must
+# be allowed to publish.
+resource "google_project_iam_member" "gcs_pubsub_publisher" {
+  project = var.project_id
+  role    = "roles/pubsub.publisher"
+  member  = "serviceAccount:service-${data.google_project.current.number}@gs-project-accounts.iam.gserviceaccount.com"
+}
+
+# Identity Eventarc uses to deliver events and invoke the API service.
+resource "google_project_iam_member" "api_event_receiver" {
+  project = var.project_id
+  role    = "roles/eventarc.eventReceiver"
+  member  = "serviceAccount:${local.api_sa_email}"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "api_eventarc_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = module.api_service.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${local.api_sa_email}"
+}
+
+# Fire the API's /events endpoint whenever an object is finalized in the raw
+# bucket. The prefix (inbound/<model>/) is filtered inside the handler, since
+# storage triggers only filter by bucket.
+resource "google_eventarc_trigger" "inbound_upload" {
+  name     = "inbound-upload-${var.environment}"
+  project  = var.project_id
+  location = var.region
+  labels   = local.common_label
+
+  matching_criteria {
+    attribute = "type"
+    value     = "google.cloud.storage.object.v1.finalized"
+  }
+  matching_criteria {
+    attribute = "bucket"
+    value     = local.raw_bucket_name
+  }
+
+  destination {
+    cloud_run_service {
+      service = module.api_service.name
+      region  = var.region
+      path    = "/events"
+    }
+  }
+
+  service_account = local.api_sa_email
+
+  depends_on = [
+    google_project_iam_member.gcs_pubsub_publisher,
+    google_project_iam_member.api_event_receiver,
+    google_cloud_run_v2_service_iam_member.api_eventarc_invoker,
+  ]
 }
 
 # ---- Frontend Cloud Run Service (public; mock data for now) ----
