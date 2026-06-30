@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { AlertsBell } from './AlertsBell';
 import { ToastContainer } from '../ui/ToastContainer';
+import { UploadTray } from '../../features/uploads/UploadTray';
 
 export function Layout() {
   const [collapsed, setCollapsed] = useState(false);
@@ -19,6 +20,7 @@ export function Layout() {
 
       <AlertsBell />
       <ToastContainer />
+      <UploadTray />
     </div>
   );
 }

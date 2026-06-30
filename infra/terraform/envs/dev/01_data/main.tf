@@ -359,4 +359,8 @@ module "frontend_service" {
   allow_unauthenticated = true
   deletion_protection   = !local.is_dev
   labels                = local.common_label
+  # Injected into env-config.js at container startup so the SPA calls the API.
+  env = {
+    API_BASE_URL = module.api_service.uri
+  }
 }

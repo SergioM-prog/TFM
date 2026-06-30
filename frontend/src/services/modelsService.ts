@@ -61,15 +61,6 @@ export async function mockAddModel(
   };
 }
 
-/** Simula la subida de un CSV para inferencia en batch. */
-export async function uploadBatch(modelId: string, fileName: string): Promise<{ rows: number }> {
-  await delay(MOCK_DEPLOY_MS);
-  // Valor simulado de filas procesadas
-  void modelId;
-  void fileName;
-  return { rows: Math.floor(1000 + Math.random() * 50000) };
-}
-
 /** Devuelve el endpoint de la API de Vertex de un modelo (para copiar). */
 export async function getEndpoint(modelId: string): Promise<string> {
   if (config.useMockData || !config.apiBaseUrl) {
