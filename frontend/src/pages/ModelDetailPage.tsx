@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, AlertTriangle, Calendar } from 'lucide-react';
+import { ArrowLeft, Loader2, AlertTriangle, Calendar, RefreshCw, ArrowUpCircle } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { MetricStatCard } from '../components/ui/MetricStatCard';
@@ -11,8 +11,16 @@ import { severityStyles } from '../features/alerts/severity';
 import { formatDateTime } from '../features/alerts/alertUi';
 import { useModels } from '../context/ModelsContext';
 import { useToast } from '../context/ToastContext';
-import { getModel } from '../services/modelsService';
-import type { Model } from '../types/model';
+import { getModel, getDrift, triggerRetrain, promoteChallenger } from '../services/modelsService';
+import type { Model, PsiFeature, DriftLevel, DriftResponse } from '../types/model';
+
+/** Banda de drift según el PSI (estándar: <0.1 ok, 0.1-0.25 aviso, >0.25 alerta). */
+function psiLevel(psi: number | null): DriftLevel {
+  if (psi == null) return 'ok';
+  if (psi > 0.25) return 'alert';
+  if (psi >= 0.1) return 'warning';
+  return 'ok';
+}
 
 /** Chip de leyenda con punto de color, para los encabezados de las gráficas. */
 function LegendDot({ color, label }: { color: string; label: string }) {
@@ -55,6 +63,9 @@ export function ModelDetailPage() {
   const [fetched, setFetched] = useState<Model | undefined>(undefined);
   const [loading, setLoading] = useState(!contextModel);
   const [timeRange, setTimeRange] = useState<TimeRange>('7d');
+  const [drift, setDrift] = useState<DriftResponse | null>(null);
+  const [retraining, setRetraining] = useState(false);
+  const [promoting, setPromoting] = useState(false);
   const model = contextModel ?? fetched;
 
   useEffect(() => {
@@ -77,9 +88,45 @@ export function ModelDetailPage() {
     };
   }, [id, contextModel]);
 
-  function handleRetrain(alertId: string) {
-    showToast('Iniciando pipeline de reentrenamiento en Vertex AI...', 'info');
-    resolveAlert(alertId, 'Reentrenamiento lanzado', 'Reentrenamiento solicitado desde el panel de detalle del modelo.');
+  // Drift real desde el backend (última ejecución del monitoring pipeline en BQ).
+  useEffect(() => {
+    if (!model) return;
+    let active = true;
+    getDrift(model.id)
+      .then((d) => { if (active) setDrift(d); })
+      .catch(() => { /* sin drift disponible: se usa el fallback */ });
+    return () => { active = false; };
+  }, [model?.id]);
+
+  async function onRetrain(alertId?: string) {
+    if (!model || retraining) return;
+    setRetraining(true);
+    showToast('Lanzando pipeline de reentrenamiento en Vertex AI…', 'info');
+    try {
+      const r = await triggerRetrain(model.id);
+      showToast(`Reentrenamiento lanzado: ${r.display_name}`, 'success');
+      if (alertId) {
+        resolveAlert(alertId, 'Reentrenamiento lanzado',
+          `Pipeline ${r.display_name} lanzado desde el panel de detalle.`);
+      }
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Error al lanzar el reentrenamiento', 'error');
+    } finally {
+      setRetraining(false);
+    }
+  }
+
+  async function onPromote() {
+    if (!model || promoting) return;
+    setPromoting(true);
+    try {
+      const r = await promoteChallenger(model.id);
+      showToast(`Challenger promovido a champion (v${r.promoted_version})`, 'success');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Error al promover el challenger', 'error');
+    } finally {
+      setPromoting(false);
+    }
   }
 
   if (loading) {
@@ -109,8 +156,17 @@ export function ModelDetailPage() {
   const { performance } = metrics;
   const activeAlerts = getActiveAlerts(model.id);
 
+  // Drift real (última ejecución del monitoring) si está disponible; si no, fallback mock.
+  const realDrift: PsiFeature[] | null = drift?.available
+    ? drift.features.slice(0, 10).map((f) => ({
+        feature: f.feature,
+        psi: f.drift_score ?? 0,
+        level: psiLevel(f.drift_score),
+      }))
+    : null;
+
   // Datos recortados según el rango temporal (zoom simulado en Recharts).
-  const driftData = sliceByRange(metrics.drift, timeRange);
+  const driftData = realDrift ?? sliceByRange(metrics.drift, timeRange);
   const distributionData = sliceByRange(metrics.predictionDistribution, timeRange);
   const alertCount = driftData.filter((d) => d.level !== 'ok').length;
 
@@ -163,6 +219,26 @@ export function ModelDetailPage() {
         </div>
       </div>
 
+      {/* Acciones MLOps — siempre disponibles (decisión del usuario) */}
+      <div className="mb-6 flex flex-wrap items-center justify-end gap-3">
+        <button
+          onClick={onPromote}
+          disabled={promoting}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60"
+        >
+          <ArrowUpCircle size={16} className={promoting ? 'animate-pulse' : ''} />
+          {promoting ? 'Promoviendo…' : 'Promover challenger'}
+        </button>
+        <button
+          onClick={() => onRetrain()}
+          disabled={retraining}
+          className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 disabled:opacity-60"
+        >
+          <RefreshCw size={16} className={retraining ? 'animate-spin' : ''} />
+          {retraining ? 'Lanzando…' : 'Reentrenar modelo'}
+        </button>
+      </div>
+
       {/* Banner de alertas activas + trigger de reentrenamiento */}
       {activeAlerts.length > 0 && (
         <div className="mb-8 space-y-3">
@@ -193,8 +269,9 @@ export function ModelDetailPage() {
                   </div>
                 </div>
                 <button
-                  onClick={() => handleRetrain(alert.id)}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-600"
+                  onClick={() => onRetrain(alert.id)}
+                  disabled={retraining}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 disabled:opacity-60"
                 >
                   ⚙️ Solicitar Reentrenamiento
                 </button>

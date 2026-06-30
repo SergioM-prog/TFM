@@ -75,6 +75,7 @@ def extract_from_bigquery(
 def preprocess_and_split(
     train_test_data: Input[Dataset],
     target_col: str,
+    cat_cols_json: str,
     test_fraction: float,
     random_state: int,
     train_data: Output[Dataset],
@@ -89,6 +90,7 @@ def preprocess_and_split(
     Serializa el preprocesador ajustado como artefacto para reutilizarlo
     en inferencia y en el endpoint de Vertex AI.
     """
+    import json
     import numpy as np
     import pandas as pd
     import joblib
@@ -101,13 +103,9 @@ def preprocess_and_split(
 
     df = pd.read_parquet(train_test_data.path)
 
-    CAT_COLS = [
-        "finalidad_prestamo",
-        "estado_verificacion_ingresos",
-        "tipo_solicitud",
-        "grado_riesgo",
-        "tipo_vivienda",
-    ]
+    # Las categóricas vienen de la config del dataset (cfg.cat_cols), no hardcodeadas.
+    # Solo se usan las que existan realmente en la tabla (defensivo frente a esquemas).
+    CAT_COLS = [c for c in json.loads(cat_cols_json) if c in df.columns]
     NUM_COLS = [c for c in df.columns if c not in CAT_COLS + [target_col]]
 
     # Algunos ratios derivados contienen inf (división por cero). El SimpleImputer
@@ -462,9 +460,25 @@ def register_model_to_registry(
         "threshold": str(round(opt_thr["lgbm"], 4)).replace(".", "_"),
     }
 
-    # upload() crea una nueva versión si ya existe un modelo con ese display_name
+    # Versionado: para que cada reentrenamiento cree una NUEVA VERSIÓN (v2, v3…)
+    # del mismo modelo en lugar de un recurso nuevo, hay que pasar parent_model.
+    # Tomamos como raíz del linaje el modelo que tenga el alias 'champion'
+    # (robusto a recursos huérfanos de runs anteriores); si no hay, el primero
+    # que exista; si no existe ninguno, parent=None → se crea el modelo inicial.
+    existing = aiplatform.Model.list(
+        filter=f'display_name="{model_display_name}"',
+        project=project_id,
+        location=region,
+    )
+    parent_model = None
+    if existing:
+        champ = next((m for m in existing if "champion" in (m.version_aliases or [])), None)
+        parent_model = (champ or existing[0]).resource_name.split("@")[0]
+        print(f"Subiendo como nueva versión de: {parent_model}")
+
     model = aiplatform.Model.upload(
         display_name=model_display_name,
+        parent_model=parent_model,               # None → crea modelo nuevo; resource_name → nueva versión
         artifact_uri=model_artifact.path,        # GCS path al directorio del modelo
         serving_container_image_uri=serving_container_image,
         serving_container_environment_variables={
@@ -485,16 +499,17 @@ def register_model_to_registry(
     print("  Alias asignado: 'challenger'  (promueve a 'champion' tras validación manual)")
 
     # Si todavía no existe ningún champion, promover esta versión automáticamente.
-    # (Más robusto que 'len(versiones)==1': funciona también en reruns.)
-    all_versions = aiplatform.Model.list(
-        filter=f'display_name="{model_display_name}"',
-        project=project_id,
-        location=region,
-    )
-    has_champion = any("champion" in (m.version_aliases or []) for m in all_versions)
+    # IMPORTANTE: enumerar TODAS las versiones con registry.list_versions(); usar
+    # aiplatform.Model.list() solo devuelve la versión por defecto y no "vería" el
+    # champion en una versión antigua → re-promovería el challenger por error.
+    versions = registry.list_versions()
+    has_champion = any("champion" in (v.version_aliases or []) for v in versions)
     if not has_champion:
         registry.add_version_aliases(new_aliases=["champion"], version=model.version_id)
         print("  Sin champion previo → alias 'champion' asignado automáticamente")
+    else:
+        print("  Ya existe un champion → esta versión queda solo como 'challenger' "
+              "(promoción = decisión manual)")
 
     return model.resource_name
 

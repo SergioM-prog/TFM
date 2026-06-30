@@ -57,12 +57,13 @@ class HPSearchSpace:
 class DriftConfig:
     # Fracción mínima de features que deben derivar para lanzar reentrenamiento
     drift_share_threshold: float = 0.30
-    # Test estadístico para variables continuas (ks = Kolmogorov-Smirnov)
-    stattest: str                = "ks"
-    stattest_threshold: float    = 0.05
-    # Test estadístico para variables categóricas
-    cat_stattest: str            = "chi2_test"
-    cat_stattest_threshold: float = 0.05
+    # Test estadístico de drift. PSI (Population Stability Index) para numéricas y
+    # categóricas: interpretable y con bandas estándar (PSI<0.1 ok, 0.1-0.25 warning,
+    # >0.25 alerta), alineado con la visualización del frontend.
+    stattest: str                = "psi"
+    stattest_threshold: float    = 0.1
+    cat_stattest: str            = "psi"
+    cat_stattest_threshold: float = 0.1
     # Nº mínimo de filas nuevas para que tenga sentido ejecutar el análisis
     min_new_rows: int            = 5_000
     # Nº de filas por batch en cada ejecución del pipeline de monitorización

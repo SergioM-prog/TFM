@@ -4,6 +4,7 @@
 # Inputs:
 #    bq_dataset: str
 #    bq_table: str
+#    cat_cols_json: str
 #    config_json: str
 #    dataset_name: str
 #    inherit_champion_params: bool
@@ -83,6 +84,8 @@ components:
             schemaTitle: system.Dataset
             schemaVersion: 0.0.1
       parameters:
+        cat_cols_json:
+          parameterType: STRING
         random_state:
           parameterType: NUMBER_INTEGER
         target_col:
@@ -326,32 +329,34 @@ deploymentSpec:
           '
         - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
           \ *\n\ndef preprocess_and_split(\n    train_test_data: Input[Dataset],\n\
-          \    target_col: str,\n    test_fraction: float,\n    random_state: int,\n\
-          \    train_data: Output[Dataset],\n    test_data: Output[Dataset],\n   \
-          \ preprocessor_artifact: Output[Model],\n) -> None:\n    \"\"\"\n    Aplica\
-          \ las mismas transformaciones que el notebook de modelado:\n      - OrdinalEncoder\
-          \ para categ\xF3ricas (unknown \u2192 -1)\n      - SimpleImputer mediana\
-          \ para num\xE9ricas\n      - SimpleImputer moda para categ\xF3ricas\n  \
-          \  Serializa el preprocesador ajustado como artefacto para reutilizarlo\n\
-          \    en inferencia y en el endpoint de Vertex AI.\n    \"\"\"\n    import\
-          \ numpy as np\n    import pandas as pd\n    import joblib\n    from pathlib\
-          \ import Path\n    from sklearn.compose import ColumnTransformer\n    from\
-          \ sklearn.impute import SimpleImputer\n    from sklearn.pipeline import\
-          \ Pipeline\n    from sklearn.preprocessing import OrdinalEncoder\n    from\
-          \ sklearn.model_selection import train_test_split\n\n    df = pd.read_parquet(train_test_data.path)\n\
-          \n    CAT_COLS = [\n        \"finalidad_prestamo\",\n        \"estado_verificacion_ingresos\"\
-          ,\n        \"tipo_solicitud\",\n        \"grado_riesgo\",\n        \"tipo_vivienda\"\
-          ,\n    ]\n    NUM_COLS = [c for c in df.columns if c not in CAT_COLS + [target_col]]\n\
-          \n    # Algunos ratios derivados contienen inf (divisi\xF3n por cero). El\
-          \ SimpleImputer\n    # mediana rechaza inf (\"Input X contains infinity\"\
-          ), as\xED que lo convertimos a NaN\n    # para que el imputer lo trate como\
-          \ valor faltante. Mismo criterio que el backend.\n    df[NUM_COLS] = df[NUM_COLS].replace([np.inf,\
-          \ -np.inf], np.nan)\n\n    df_train, df_test = train_test_split(\n     \
-          \   df,\n        test_size=test_fraction,\n        stratify=df[target_col],\n\
-          \        random_state=random_state,\n    )\n\n    categorical_transformer\
-          \ = Pipeline([\n        (\"imputer\", SimpleImputer(strategy=\"most_frequent\"\
-          )),\n        (\"encoder\", OrdinalEncoder(handle_unknown=\"use_encoded_value\"\
-          , unknown_value=-1)),\n    ])\n\n    preprocessor = ColumnTransformer([\n\
+          \    target_col: str,\n    cat_cols_json: str,\n    test_fraction: float,\n\
+          \    random_state: int,\n    train_data: Output[Dataset],\n    test_data:\
+          \ Output[Dataset],\n    preprocessor_artifact: Output[Model],\n) -> None:\n\
+          \    \"\"\"\n    Aplica las mismas transformaciones que el notebook de modelado:\n\
+          \      - OrdinalEncoder para categ\xF3ricas (unknown \u2192 -1)\n      -\
+          \ SimpleImputer mediana para num\xE9ricas\n      - SimpleImputer moda para\
+          \ categ\xF3ricas\n    Serializa el preprocesador ajustado como artefacto\
+          \ para reutilizarlo\n    en inferencia y en el endpoint de Vertex AI.\n\
+          \    \"\"\"\n    import json\n    import numpy as np\n    import pandas\
+          \ as pd\n    import joblib\n    from pathlib import Path\n    from sklearn.compose\
+          \ import ColumnTransformer\n    from sklearn.impute import SimpleImputer\n\
+          \    from sklearn.pipeline import Pipeline\n    from sklearn.preprocessing\
+          \ import OrdinalEncoder\n    from sklearn.model_selection import train_test_split\n\
+          \n    df = pd.read_parquet(train_test_data.path)\n\n    # Las categ\xF3\
+          ricas vienen de la config del dataset (cfg.cat_cols), no hardcodeadas.\n\
+          \    # Solo se usan las que existan realmente en la tabla (defensivo frente\
+          \ a esquemas).\n    CAT_COLS = [c for c in json.loads(cat_cols_json) if\
+          \ c in df.columns]\n    NUM_COLS = [c for c in df.columns if c not in CAT_COLS\
+          \ + [target_col]]\n\n    # Algunos ratios derivados contienen inf (divisi\xF3\
+          n por cero). El SimpleImputer\n    # mediana rechaza inf (\"Input X contains\
+          \ infinity\"), as\xED que lo convertimos a NaN\n    # para que el imputer\
+          \ lo trate como valor faltante. Mismo criterio que el backend.\n    df[NUM_COLS]\
+          \ = df[NUM_COLS].replace([np.inf, -np.inf], np.nan)\n\n    df_train, df_test\
+          \ = train_test_split(\n        df,\n        test_size=test_fraction,\n \
+          \       stratify=df[target_col],\n        random_state=random_state,\n \
+          \   )\n\n    categorical_transformer = Pipeline([\n        (\"imputer\"\
+          , SimpleImputer(strategy=\"most_frequent\")),\n        (\"encoder\", OrdinalEncoder(handle_unknown=\"\
+          use_encoded_value\", unknown_value=-1)),\n    ])\n\n    preprocessor = ColumnTransformer([\n\
           \        (\"num\", SimpleImputer(strategy=\"median\"), NUM_COLS),\n    \
           \    (\"cat\", categorical_transformer, CAT_COLS),\n    ], remainder=\"\
           drop\")\n\n    X_train = preprocessor.fit_transform(df_train[NUM_COLS +\
@@ -427,9 +432,21 @@ deploymentSpec:
           \ else {\"lgbm\": 0.5}\n\n    # Labels con m\xE9tricas \u2014 visibles en\
           \ la UI de Vertex AI\n    labels = {\n        \"roc_auc\":   str(round(auc,\
           \ 4)).replace(\".\", \"_\"),\n        \"threshold\": str(round(opt_thr[\"\
-          lgbm\"], 4)).replace(\".\", \"_\"),\n    }\n\n    # upload() crea una nueva\
-          \ versi\xF3n si ya existe un modelo con ese display_name\n    model = aiplatform.Model.upload(\n\
-          \        display_name=model_display_name,\n        artifact_uri=model_artifact.path,\
+          lgbm\"], 4)).replace(\".\", \"_\"),\n    }\n\n    # Versionado: para que\
+          \ cada reentrenamiento cree una NUEVA VERSI\xD3N (v2, v3\u2026)\n    # del\
+          \ mismo modelo en lugar de un recurso nuevo, hay que pasar parent_model.\n\
+          \    # Tomamos como ra\xEDz del linaje el modelo que tenga el alias 'champion'\n\
+          \    # (robusto a recursos hu\xE9rfanos de runs anteriores); si no hay,\
+          \ el primero\n    # que exista; si no existe ninguno, parent=None \u2192\
+          \ se crea el modelo inicial.\n    existing = aiplatform.Model.list(\n  \
+          \      filter=f'display_name=\"{model_display_name}\"',\n        project=project_id,\n\
+          \        location=region,\n    )\n    parent_model = None\n    if existing:\n\
+          \        champ = next((m for m in existing if \"champion\" in (m.version_aliases\
+          \ or [])), None)\n        parent_model = (champ or existing[0]).resource_name.split(\"\
+          @\")[0]\n        print(f\"Subiendo como nueva versi\xF3n de: {parent_model}\"\
+          )\n\n    model = aiplatform.Model.upload(\n        display_name=model_display_name,\n\
+          \        parent_model=parent_model,               # None \u2192 crea modelo\
+          \ nuevo; resource_name \u2192 nueva versi\xF3n\n        artifact_uri=model_artifact.path,\
           \        # GCS path al directorio del modelo\n        serving_container_image_uri=serving_container_image,\n\
           \        serving_container_environment_variables={\n            \"OPTIMAL_THRESHOLD\"\
           : str(opt_thr[\"lgbm\"]),\n        },\n        labels=labels,\n        sync=True,\n\
@@ -442,14 +459,18 @@ deploymentSpec:
           challenger\"], version=model.version_id)\n    print(\"  Alias asignado:\
           \ 'challenger'  (promueve a 'champion' tras validaci\xF3n manual)\")\n\n\
           \    # Si todav\xEDa no existe ning\xFAn champion, promover esta versi\xF3\
-          n autom\xE1ticamente.\n    # (M\xE1s robusto que 'len(versiones)==1': funciona\
-          \ tambi\xE9n en reruns.)\n    all_versions = aiplatform.Model.list(\n  \
-          \      filter=f'display_name=\"{model_display_name}\"',\n        project=project_id,\n\
-          \        location=region,\n    )\n    has_champion = any(\"champion\" in\
-          \ (m.version_aliases or []) for m in all_versions)\n    if not has_champion:\n\
+          n autom\xE1ticamente.\n    # IMPORTANTE: enumerar TODAS las versiones con\
+          \ registry.list_versions(); usar\n    # aiplatform.Model.list() solo devuelve\
+          \ la versi\xF3n por defecto y no \"ver\xEDa\" el\n    # champion en una\
+          \ versi\xF3n antigua \u2192 re-promover\xEDa el challenger por error.\n\
+          \    versions = registry.list_versions()\n    has_champion = any(\"champion\"\
+          \ in (v.version_aliases or []) for v in versions)\n    if not has_champion:\n\
           \        registry.add_version_aliases(new_aliases=[\"champion\"], version=model.version_id)\n\
           \        print(\"  Sin champion previo \u2192 alias 'champion' asignado\
-          \ autom\xE1ticamente\")\n\n    return model.resource_name\n\n"
+          \ autom\xE1ticamente\")\n    else:\n        print(\"  Ya existe un champion\
+          \ \u2192 esta versi\xF3n queda solo como 'challenger' \"\n             \
+          \ \"(promoci\xF3n = decisi\xF3n manual)\")\n\n    return model.resource_name\n\
+          \n"
         image: python:3.10
     exec-save-reference-sample:
       container:
@@ -720,6 +741,8 @@ root:
                 outputArtifactKey: train_test_data
                 producerTask: extract-from-bigquery
           parameters:
+            cat_cols_json:
+              componentInputParameter: cat_cols_json
             random_state:
               componentInputParameter: random_state
             target_col:
@@ -831,6 +854,8 @@ root:
       bq_dataset:
         parameterType: STRING
       bq_table:
+        parameterType: STRING
+      cat_cols_json:
         parameterType: STRING
       config_json:
         parameterType: STRING

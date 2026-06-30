@@ -17,6 +17,7 @@ Lanzamiento:
   python -m mlops.pipelines.training_pipeline --project <id> --dataset impago_credito
 """
 import argparse
+import json
 from datetime import datetime
 
 import kfp
@@ -54,6 +55,7 @@ def training_pipeline(
     bq_dataset: str,
     bq_table: str,
     target_col: str,
+    cat_cols_json: str,              # columnas categóricas del dataset (JSON list)
     sim_fraction: float,
     test_fraction: float,
     random_state: int,
@@ -92,6 +94,7 @@ def training_pipeline(
     preprocess_task = preprocess_and_split(
         train_test_data = extract_task.outputs["train_test_data"],
         target_col      = target_col,
+        cat_cols_json   = cat_cols_json,
         test_fraction   = test_fraction,
         random_state    = random_state,
     )
@@ -163,6 +166,7 @@ def _build_parameter_values(
         "bq_dataset":              cfg.bq_dataset,
         "bq_table":                cfg.bq_table,
         "target_col":              cfg.target_col,
+        "cat_cols_json":           json.dumps(cfg.cat_cols),
         "sim_fraction":            cfg.sim_fraction,
         "test_fraction":           cfg.test_fraction,
         "random_state":            cfg.random_state,

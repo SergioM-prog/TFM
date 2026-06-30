@@ -294,3 +294,165 @@ async def upload_batch(model_id: str, file: UploadFile = File(...)):
         raise HTTPException(status_code=404, detail="Modelo no encontrado")
     content = await file.read()
     return await asyncio.to_thread(_run_inference, content)
+
+
+# ── MLOps: drift, reentrenamiento y promoción ────────────────────────────────
+# Credit-first: estos endpoints operan sobre el dataset impago_credito.
+ENV          = os.getenv("ENV", "dev")
+DATASET_NAME = "impago_credito"          # model_name en ml_monitoring.data_drift
+
+
+def _pipeline_root() -> str:
+    return f"gs://{GCP_PROJECT}-tfm-iadata-data-{ENV}/vertex_pipelines"
+
+
+@app.get("/api/models/{model_id}/drift")
+def get_drift(model_id: str):
+    """Última ejecución de monitorización: drift por-feature desde BigQuery."""
+    if model_id != "credit-risk":
+        raise HTTPException(status_code=404, detail="Modelo no encontrado")
+
+    from google.cloud import bigquery
+
+    client = bigquery.Client(project=GCP_PROJECT)
+    query = f"""
+        SELECT feature_name, feature_type, drift_detected, drift_score, drift_metric,
+               threshold, reference_mean, current_mean, evaluated_at
+        FROM `{GCP_PROJECT}.ml_monitoring.data_drift`
+        WHERE model_name = @model
+          AND run_id = (
+            SELECT run_id FROM `{GCP_PROJECT}.ml_monitoring.data_drift`
+            WHERE model_name = @model
+            ORDER BY evaluated_at DESC LIMIT 1
+          )
+        ORDER BY drift_detected DESC, drift_score DESC
+    """
+    cfg = bigquery.QueryJobConfig(query_parameters=[
+        bigquery.ScalarQueryParameter("model", "STRING", DATASET_NAME),
+    ])
+    try:
+        rows = list(client.query(query, job_config=cfg).result())
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error consultando BigQuery: {exc}")
+
+    if not rows:
+        return {"available": False, "n_features": 0, "n_drifted": 0,
+                "share_drifted": 0.0, "drift_detected": False, "features": []}
+
+    features = [{
+        "feature":        r["feature_name"],
+        "type":           r["feature_type"],
+        "drift_detected": bool(r["drift_detected"]),
+        "drift_score":    r["drift_score"],
+        "drift_metric":   r["drift_metric"],
+        "threshold":      r["threshold"],
+        "reference_mean": r["reference_mean"],
+        "current_mean":   r["current_mean"],
+    } for r in rows]
+
+    n_total   = len(features)
+    n_drifted = sum(1 for f in features if f["drift_detected"])
+    share     = round(n_drifted / n_total, 4) if n_total else 0.0
+
+    return {
+        "available":      True,
+        "evaluated_at":   rows[0]["evaluated_at"].isoformat(),
+        "n_features":     n_total,
+        "n_drifted":      n_drifted,
+        "share_drifted":  share,
+        "drift_detected": share >= 0.30,   # mismo criterio que drift_share_threshold
+        "features":       features,
+    }
+
+
+@app.post("/api/models/{model_id}/retrain")
+def trigger_retrain(model_id: str):
+    """Lanza el training pipeline en Vertex AI (decisión del usuario)."""
+    if model_id != "credit-risk":
+        raise HTTPException(status_code=404, detail="Modelo no encontrado")
+
+    from datetime import datetime
+    from google.cloud import aiplatform
+    from mlops.config.dataset_configs import IMPAGO_CREDITO as cfg
+
+    aiplatform.init(project=GCP_PROJECT, location=GCP_REGION)
+    pipeline_root = _pipeline_root()
+    template_uri  = f"{pipeline_root}/{cfg.name}/training_pipeline.yaml"
+    reference_uri = f"{pipeline_root}/{cfg.name}/reference_sample.parquet"
+
+    # Mismos parámetros que mlops.pipelines.training_pipeline._build_parameter_values
+    params = {
+        "project_id":              GCP_PROJECT,
+        "region":                  GCP_REGION,
+        "pipeline_root":           pipeline_root,
+        "config_json":             cfg.to_json(),
+        "dataset_name":            cfg.name,
+        "bq_dataset":              cfg.bq_dataset,
+        "bq_table":                cfg.bq_table,
+        "target_col":              cfg.target_col,
+        "cat_cols_json":           json.dumps(cfg.cat_cols),
+        "sim_fraction":            cfg.sim_fraction,
+        "test_fraction":           cfg.test_fraction,
+        "random_state":            cfg.random_state,
+        "model_display_name":      cfg.model_display_name,
+        "min_auc_threshold":       cfg.min_auc_threshold,
+        "serving_container":       cfg.serving_container,
+        "n_estimators":            cfg.lgbm.n_estimators,
+        "learning_rate":           cfg.lgbm.learning_rate,
+        "num_leaves":              cfg.lgbm.num_leaves,
+        "inherit_champion_params": cfg.inherit_champion_params,
+        "reference_gcs_uri":       reference_uri,
+    }
+    try:
+        job = aiplatform.PipelineJob(
+            display_name     = f"{cfg.name}-retrain-ui-{datetime.utcnow().strftime('%Y%m%d-%H%M')}",
+            template_path    = template_uri,
+            pipeline_root    = pipeline_root,
+            parameter_values = params,
+            enable_caching   = False,
+        )
+        job.submit()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error lanzando el pipeline: {exc}")
+
+    return {
+        "status":       "submitted",
+        "job":          job.resource_name,
+        "display_name": job.display_name,
+        "console_url":  (f"https://console.cloud.google.com/vertex-ai/locations/"
+                         f"{GCP_REGION}/pipelines/runs/{job.name}?project={GCP_PROJECT}"),
+    }
+
+
+@app.post("/api/models/{model_id}/promote")
+def promote_challenger(model_id: str):
+    """Promueve el challenger actual a champion (validación humana)."""
+    if model_id != "credit-risk":
+        raise HTTPException(status_code=404, detail="Modelo no encontrado")
+
+    from google.cloud import aiplatform
+
+    aiplatform.init(project=GCP_PROJECT, location=GCP_REGION)
+    models = aiplatform.Model.list(
+        filter=f'display_name="{MODEL_DISPLAY_NAME}"',
+        project=GCP_PROJECT, location=GCP_REGION,
+    )
+    for m in models:
+        reg      = m.versioning_registry
+        versions = reg.list_versions()
+        champ = next((v for v in versions if "champion"   in (v.version_aliases or [])), None)
+        chall = next((v for v in versions if "challenger" in (v.version_aliases or [])), None)
+        if not chall:
+            continue
+        if champ and champ.version_id != chall.version_id:
+            reg.remove_version_aliases(target_aliases=["champion"], version=champ.version_id)
+        reg.add_version_aliases(new_aliases=["champion"], version=chall.version_id)
+        reg.remove_version_aliases(target_aliases=["challenger"], version=chall.version_id)
+        return {
+            "status":            "promoted",
+            "promoted_version":  chall.version_id,
+            "previous_champion": champ.version_id if champ else None,
+            "note": "El backend cargará el nuevo champion en el próximo arranque/redeploy.",
+        }
+
+    raise HTTPException(status_code=404, detail="No hay challenger disponible para promover.")

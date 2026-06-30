@@ -92,6 +92,49 @@ export interface ModelMetrics {
   versionHistory: ModelVersion[];
 }
 
+// ── Contrato de la API MLOps (backend FastAPI: drift / retrain / promote) ──
+
+/** Drift de una feature en la última ejecución de monitorización (BigQuery). */
+export interface DriftFeature {
+  feature: string;
+  type: 'numerical' | 'categorical';
+  drift_detected: boolean;
+  /** Score del test (p-value para K-S/chi², o distancia según stattest). */
+  drift_score: number | null;
+  /** Nombre del test estadístico usado (p. ej. "K-S p_value"). */
+  drift_metric: string | null;
+  threshold: number | null;
+  reference_mean: number | null;
+  current_mean: number | null;
+}
+
+/** Respuesta de GET /api/models/{id}/drift. */
+export interface DriftResponse {
+  available: boolean;
+  evaluated_at?: string;
+  n_features: number;
+  n_drifted: number;
+  share_drifted: number;
+  drift_detected: boolean;
+  features: DriftFeature[];
+}
+
+/** Respuesta de POST /api/models/{id}/retrain. */
+export interface RetrainResponse {
+  status: string;
+  job: string;
+  display_name: string;
+  console_url: string;
+}
+
+/** Respuesta de POST /api/models/{id}/promote. */
+export interface PromoteResponse {
+  status: string;
+  promoted_version: string;
+  previous_champion: string | null;
+  note?: string;
+}
+
 // ── Alertas: Centro de Control (única fuente de verdad en ModelsContext) ──
 
 export type AlertCenterStatus = 'active' | 'resolved' | 'ignored';

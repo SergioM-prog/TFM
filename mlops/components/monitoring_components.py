@@ -124,8 +124,9 @@ def load_new_production_batch(
 @component(
     base_image=_BASE_IMAGE,
     packages_to_install=_PANDAS + [
-        "evidently>=0.4.30",
+        "evidently>=0.4.30,<0.5",          # el código usa la API 0.4.x (evidently.report)
         "google-cloud-storage>=2.16",
+        "google-cloud-bigquery>=3.20",
     ],
 )
 def run_evidently_drift_report(
@@ -148,17 +149,25 @@ def run_evidently_drift_report(
     """
     import json
     import io
+    import uuid
+    from datetime import datetime, timezone
+    import numpy as np
     import pandas as pd
-    from google.cloud import storage
+    from google.cloud import storage, bigquery
     from evidently import ColumnMapping
     from evidently.report import Report
     from evidently.metric_preset import DataDriftPreset, DataQualityPreset
-    from evidently.metrics import DatasetDriftMetric, DatasetMissingValuesMetric
+    from evidently.metrics import (
+        DatasetDriftMetric, DatasetMissingValuesMetric, DataDriftTable,
+    )
 
     d          = json.loads(config_json)
     cat_cols   = d["cat_cols"]
     target_col = d["target_col"]
     drift_cfg  = d["drift"]
+    model_name = d["name"]                       # p.ej. "impago_credito"
+    run_id     = uuid.uuid4().hex                 # id único de esta ejecución de monitorización
+    evaluated_at = datetime.now(timezone.utc).isoformat()
 
     reference = pd.read_parquet(reference_data.path)
     current   = pd.read_parquet(new_data.path)
@@ -173,8 +182,23 @@ def run_evidently_drift_report(
 
     # Alinear columnas (ignorar las que no estén en referencia)
     common_cols = [c for c in reference.columns if c in current.columns and c != target_col]
-    reference   = reference[common_cols]
-    current     = current[common_cols]
+    reference   = reference[common_cols].copy()
+    current     = current[common_cols].copy()
+
+    # Evidently no soporta los dtypes nullable de pandas (Int64/Float64/boolean/string)
+    # que devuelve BigQuery.to_dataframe(); convertir a dtypes numpy estándar.
+    for _df in (reference, current):
+        for _c in _df.columns:
+            _dt = str(_df[_c].dtype)
+            if _dt in ("Int64", "Float64", "boolean"):
+                _df[_c] = _df[_c].astype("float64")
+            elif _dt == "string":
+                _df[_c] = _df[_c].astype(object)
+
+    # Los inf (ratios con división por cero) rompen el histograma de Evidently;
+    # se tratan como faltantes (igual que en el preprocesado de entrenamiento).
+    reference.replace([np.inf, -np.inf], np.nan, inplace=True)
+    current.replace([np.inf, -np.inf], np.nan, inplace=True)
 
     num_cols = [c for c in common_cols if c not in cat_cols]
 
@@ -195,6 +219,13 @@ def run_evidently_drift_report(
     report = Report(metrics=[
         DatasetDriftMetric(),
         DatasetMissingValuesMetric(),
+        # detalle por-columna (drift_by_columns) → BQ, con los mismos tests que el preset
+        DataDriftTable(
+            stattest               = drift_cfg["stattest"],
+            stattest_threshold     = drift_cfg["stattest_threshold"],
+            cat_stattest           = drift_cfg["cat_stattest"],
+            cat_stattest_threshold = drift_cfg["cat_stattest_threshold"],
+        ),
         data_drift_preset,
         DataQualityPreset(),
     ])
@@ -224,6 +255,58 @@ def run_evidently_drift_report(
     print(f"Drift detectado: {dataset_drifted}")
     print(f"Features derivadas: {n_drifted}/{n_total} ({share_drifted*100:.1f}%)")
 
+    # ── Persistir drift por-feature en BigQuery (ml_monitoring.data_drift) ────
+    # Esquema definido en Terraform: una fila por feature evaluada en este run.
+    drift_by_columns = {}
+    for m in result["metrics"]:
+        res = m.get("result", {}) or {}
+        if "drift_by_columns" in res:
+            drift_by_columns = res["drift_by_columns"]
+            break
+
+    import math
+
+    def _finite(x, ndigits=None):
+        # BigQuery insertAll usa JSON, que NO admite Infinity/NaN → convertir a None (null).
+        if x is None:
+            return None
+        try:
+            xf = float(x)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(xf):
+            return None
+        return round(xf, ndigits) if ndigits is not None else xf
+
+    rows = []
+    for col, info in drift_by_columns.items():
+        is_num = info.get("column_type") == "num"
+        rows.append({
+            "run_id":         run_id,
+            "model_name":     model_name,
+            "evaluated_at":   evaluated_at,
+            "feature_name":   col,
+            "feature_type":   "numerical" if is_num else "categorical",
+            "drift_detected": bool(info.get("drift_detected")),
+            "drift_score":    _finite(info.get("drift_score"), 6),
+            "drift_metric":   info.get("stattest_name"),
+            "threshold":      _finite(info.get("stattest_threshold")),
+            "reference_mean": _finite(reference[col].mean()) if is_num and col in reference else None,
+            "current_mean":   _finite(current[col].mean())   if is_num and col in current   else None,
+            "reference_std":  _finite(reference[col].std())  if is_num and col in reference else None,
+            "current_std":    _finite(current[col].std())    if is_num and col in current   else None,
+        })
+
+    if rows:
+        table_id = f"{project_id}.ml_monitoring.data_drift"
+        bq = bigquery.Client(project=project_id)
+        errors = bq.insert_rows_json(table_id, rows)
+        if errors:
+            raise RuntimeError(f"Error insertando en {table_id}: {errors}")
+        print(f"Persistidas {len(rows)} filas de drift en {table_id} (run_id={run_id})")
+    else:
+        print("[WARN] Evidently no devolvió drift_by_columns; nada que persistir en BQ.")
+
     # ── Guardar HTML ─────────────────────────────────────────────────────────
     html_str = report.get_html()
     with open(drift_report_html.path, "w", encoding="utf-8") as f:
@@ -247,18 +330,21 @@ def decide_and_trigger_retrain(
     config_json: str,
     project_id: str,
     region: str,
-    pipeline_yaml_gcs_uri: str,   # gs://.../impago_pipeline.yaml (compilado previamente)
+    pipeline_yaml_gcs_uri: str,   # (reservado) ya no se usa: el retrain lo dispara el usuario
     pipeline_root: str,
     env: str,
 ) -> str:
     """
-    Evalúa las métricas de drift contra los umbrales de la config.
-    Si se supera el umbral → lanza el pipeline de entrenamiento en Vertex AI Pipelines.
-    Devuelve 'retrain' o 'skip'.
+    Evalúa las métricas de drift contra los umbrales de la config y EMITE UNA
+    RECOMENDACIÓN; NO dispara reentrenamiento.
+
+    El reentrenamiento es siempre una decisión del usuario (se lanza desde el
+    frontend vía el endpoint del backend). Este componente solo registra el
+    veredicto para que el front pueda mostrar la alerta correspondiente.
+
+    Devuelve: 'retrain_recommended' | 'no_drift' | 'skip'.
     """
     import json
-    from datetime import datetime
-    from google.cloud import aiplatform, storage
 
     d         = json.loads(config_json)
     drift_cfg = d["drift"]
@@ -281,60 +367,9 @@ def decide_and_trigger_retrain(
 
     if not should_retrain:
         print(f"Drift por debajo del umbral ({share_drifted:.0%} < {threshold:.0%}). "
-              "No es necesario reentrenar.")
-        return "skip"
+              "Sin recomendación de reentrenamiento.")
+        return "no_drift"
 
     print(f"Drift supera el umbral ({share_drifted:.0%} >= {threshold:.0%}). "
-          "Lanzando pipeline de reentrenamiento...")
-
-    # Estrategia B: retrain por drift siempre hereda params del champion
-    # (respuesta rápida; el retrain periódico planificado hace la búsqueda completa)
-    retrain_config = json.loads(config_json)
-    retrain_config["inherit_champion_params"] = True
-    retrain_config_json = json.dumps(retrain_config)
-
-    # Descargar YAML del pipeline desde GCS
-    bkt_name, blob_path = pipeline_yaml_gcs_uri.replace("gs://", "").split("/", 1)
-    gcs    = storage.Client(project=project_id)
-    yaml   = gcs.bucket(bkt_name).blob(blob_path).download_as_bytes()
-    local_yaml = "/tmp/pipeline.yaml"
-    with open(local_yaml, "wb") as f:
-        f.write(yaml)
-
-    aiplatform.init(project=project_id, location=region)
-
-    # Construir todos los parámetros que requiere training_pipeline
-    # (ahora pasan como campos individuales, no solo config_json)
-    lgbm = retrain_config.get("lgbm", {})
-    reference_gcs_uri = f"{pipeline_root}/{retrain_config['name']}/reference_sample.parquet"
-
-    job = aiplatform.PipelineJob(
-        display_name   = f"{d['name']}-retrain-drift-{datetime.now().strftime('%Y%m%d-%H%M')}",
-        template_path  = local_yaml,
-        pipeline_root  = pipeline_root,
-        parameter_values = {
-            "project_id":              project_id,
-            "region":                  region,
-            "pipeline_root":           pipeline_root,
-            "config_json":             retrain_config_json,
-            "dataset_name":            retrain_config["name"],
-            "bq_dataset":              retrain_config["bq_dataset"],
-            "bq_table":                retrain_config["bq_table"],
-            "target_col":              retrain_config["target_col"],
-            "sim_fraction":            retrain_config.get("sim_fraction", 0.20),
-            "test_fraction":           retrain_config.get("test_fraction", 0.125),
-            "random_state":            retrain_config.get("random_state", 42),
-            "model_display_name":      retrain_config["model_display_name"],
-            "min_auc_threshold":       retrain_config.get("min_auc_threshold", 0.65),
-            "serving_container":       retrain_config.get("serving_container", ""),
-            "n_estimators":            lgbm.get("n_estimators", 1000),
-            "learning_rate":           lgbm.get("learning_rate", 0.05),
-            "num_leaves":              lgbm.get("num_leaves", 63),
-            "inherit_champion_params": True,
-            "reference_gcs_uri":       reference_gcs_uri,
-        },
-        enable_caching = False,
-    )
-    job.submit()
-    print(f"Pipeline de reentrenamiento (inherit params) lanzado: {job.resource_name}")
-    return "retrain"
+          "RECOMENDACIÓN: reentrenar. (El disparo es decisión del usuario desde el frontend.)")
+    return "retrain_recommended"
