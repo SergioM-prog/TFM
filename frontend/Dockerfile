@@ -27,7 +27,10 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # Entrypoint que regenera env-config.js (URL de la API) en el arranque a partir
 # de la variable API_BASE_URL, sin reconstruir la imagen.
 COPY docker-entrypoint.sh /docker-entrypoint-runtime.sh
-RUN chmod +x /docker-entrypoint-runtime.sh
+# Strip any CR (Windows CRLF) so the shebang is "#!/bin/sh", not "#!/bin/sh\r",
+# which would make the container fail to start. Then make it executable.
+RUN sed -i 's/\r$//' /docker-entrypoint-runtime.sh \
+ && chmod +x /docker-entrypoint-runtime.sh
 
 EXPOSE 80
 
