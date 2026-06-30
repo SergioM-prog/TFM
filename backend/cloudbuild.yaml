@@ -39,7 +39,10 @@ steps:
       - --concurrency
       - "80"
       - --set-env-vars
-      - GCP_PROJECT=$PROJECT_ID,GCP_REGION=europe-west1,MODEL_DISPLAY_NAME=impago-credito-lgbm
+      - GCP_PROJECT=$PROJECT_ID,GCP_REGION=europe-west1,MODEL_DISPLAY_NAME=impago-credito-lgbm,ENV=${_ENV}
+
+substitutions:
+  _ENV: dev
 
 images:
   - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-backend/backend:$BUILD_ID
