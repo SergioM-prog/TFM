@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { UploadCloud, FileSpreadsheet } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../context/ToastContext';
 import { useUploads } from '../../context/UploadsContext';
-import { INFERENCE_MODELS, defaultModelForCard } from '../uploads/inferenceModels';
+import { defaultModelForCard } from '../uploads/inferenceModels';
 import type { Model } from '../../types/model';
 
 interface AddDataModalProps {
@@ -13,19 +13,16 @@ interface AddDataModalProps {
   onClose: () => void;
 }
 
-/** Modal para adjuntar un CSV y lanzar inferencia en batch. El usuario elige el
- *  modelo destino; la subida arranca en segundo plano (la gestiona el tray). */
+/** Modal para adjuntar un CSV y lanzar inferencia en batch sobre el modelo desde
+ *  cuya tarjeta se abrió (no hace falta elegirlo). La subida arranca en segundo
+ *  plano (la gestiona el tray). */
 export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [modelId, setModelId] = useState<string>(defaultModelForCard(model.id));
+  // El modelo destino queda determinado por la tarjeta desde la que se abre.
+  const modelId = defaultModelForCard(model.id);
   const { showToast } = useToast();
   const { startUpload } = useUploads();
-
-  // Re-sincroniza el modelo por defecto al abrir desde otra tarjeta.
-  useEffect(() => {
-    if (open) setModelId(defaultModelForCard(model.id));
-  }, [open, model.id]);
 
   function reset() {
     setFile(null);
@@ -49,7 +46,7 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
     <Modal
       open={open}
       onClose={handleClose}
-      title="Añadir datos (Batch)"
+      title={`Inferencia modelo · ${model.name}`}
       description="Sube un CSV con nuevos registros para ejecutar inferencia en batch."
       footer={
         <>
@@ -62,21 +59,6 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
         </>
       }
     >
-      <label className="mb-1.5 block text-sm font-medium text-slate-700">
-        Modelo a inferir
-      </label>
-      <select
-        value={modelId}
-        onChange={(e) => setModelId(e.target.value)}
-        className="mb-5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-300"
-      >
-        {INFERENCE_MODELS.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.label}
-          </option>
-        ))}
-      </select>
-
       <input
         ref={inputRef}
         type="file"

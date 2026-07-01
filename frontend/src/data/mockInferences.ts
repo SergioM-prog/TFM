@@ -6,6 +6,10 @@ import type { ColumnQuality, Distribution, InferenceDetail, InferenceSummary } f
 
 const GS = 'gs://tfm-ms-497614-raw-data-bucket-dev/inbound';
 
+// Marca de tiempo de "hoy" para que el aviso de nuevos datos del Dashboard sea
+// visible en local sin backend (los lotes más recientes de credit y telco).
+const TODAY_ISO = new Date().toISOString();
+
 export const mockInferenceSummaries: InferenceSummary[] = [
   {
     batchId: 'mock-credit-2',
@@ -13,7 +17,7 @@ export const mockInferenceSummaries: InferenceSummary[] = [
     sourceFile: `${GS}/credit/20260630T203241Z-9d29162b-muestra-inferencia-riesgo-credito.csv`,
     fileName: 'muestra-inferencia-riesgo-credito.csv',
     rows: 20,
-    uploadedAt: '2026-06-30T20:33:44Z',
+    uploadedAt: TODAY_ISO,
   },
   {
     batchId: 'mock-credit-1',
@@ -29,7 +33,7 @@ export const mockInferenceSummaries: InferenceSummary[] = [
     sourceFile: `${GS}/telco/20260630T181500Z-aabbccdd-muestra-inferencia-telco-churn.csv`,
     fileName: 'muestra-inferencia-telco-churn.csv',
     rows: 20,
-    uploadedAt: '2026-06-30T18:15:00Z',
+    uploadedAt: TODAY_ISO,
   },
   {
     batchId: 'mock-paysim-2',

@@ -4,6 +4,8 @@ import { Plus, Loader2, GitCompare, Search, Filter } from 'lucide-react';
 import { useModels } from '../context/ModelsContext';
 import { ModelCard } from '../features/models/ModelCard';
 import { ComparisonModal } from '../features/models/ComparisonModal';
+import { useNewInferenceData } from '../features/inferences/useNewInferenceData';
+import { inferenceModelForCard } from '../features/uploads/inferenceModels';
 import { Card } from '../components/ui/Card';
 import type { ModelStatus } from '../types/model';
 
@@ -22,6 +24,7 @@ const statusOptions: { value: StatusFilter; label: string }[] = [
 export function DashboardPage() {
   const navigate = useNavigate();
   const { models, loading } = useModels();
+  const modelsWithNewData = useNewInferenceData();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -207,10 +210,13 @@ export function DashboardPage() {
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                   {group.items.map((model) => {
                     const selected = selectedIds.includes(model.id);
+                    const inferenceId = inferenceModelForCard(model.id);
+                    const hasNewData = inferenceId ? modelsWithNewData.has(inferenceId) : false;
                     return (
                       <ModelCard
                         key={model.id}
                         model={model}
+                        hasNewData={hasNewData}
                         selectable
                         selected={selected}
                         selectDisabled={!selected && limitReached}

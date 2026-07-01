@@ -21,7 +21,13 @@ const CARD_TO_MODEL: Record<string, InferenceModel['id']> = {
   'churn-bancario': 'telco',
 };
 
+/** Modelo de inferencia real detrás de una tarjeta, o undefined si esa tarjeta no
+ *  tiene pipeline ETL asociado (catálogo simulado). */
+export function inferenceModelForCard(cardId: string): InferenceModel['id'] | undefined {
+  return CARD_TO_MODEL[cardId];
+}
+
 /** Pre-selected inference model for a given catalogue card id (falls back to the first). */
 export function defaultModelForCard(cardId: string): InferenceModel['id'] {
-  return CARD_TO_MODEL[cardId] ?? INFERENCE_MODELS[0].id;
+  return inferenceModelForCard(cardId) ?? INFERENCE_MODELS[0].id;
 }
