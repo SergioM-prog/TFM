@@ -2,14 +2,20 @@
 Pipeline de monitorización con Evidently AI — detección de drift y reentrenamiento.
 
 Flujo:
-  load_reference → load_new_batch → run_evidently → decide_retrain → [training pipeline]
+  load_reference -> load_new_batch -> run_evidently -> decide_retrain -> [training pipeline]
+
+Regla KFP v2: la función @pipeline se ejecuta en tiempo de compilación para construir el
+grafo. No puede ejecutar código Python dependiente de valores en tiempo de ejecución
+(json.loads, f-strings sobre parámetros, etc.). Todos los paths GCS se pre-calculan en
+el caller antes de crear el PipelineJob.
 
 Lanzamiento manual:
-  python monitoring_pipeline.py --project <id> --region europe-west1 --dataset impago_credito
+  python -m mlops.pipelines.monitoring_pipeline --project <id> --dataset impago_credito
+  python -m mlops.pipelines.monitoring_pipeline --project <id> --compile-only
 
-Programación automática (Cloud Scheduler):
-  python monitoring_pipeline.py --project <id> --region europe-west1 \\
-      --dataset impago_credito --schedule "0 6 * * 1"   # cada lunes a las 6h
+Programación automática:
+  python -m mlops.pipelines.monitoring_pipeline --project <id> \\
+      --dataset impago_credito --schedule "0 6 * * 1"   # cada lunes a las 6h UTC
 """
 import argparse
 import json
@@ -29,37 +35,31 @@ from mlops.components.monitoring_components import (
 
 
 # ---------------------------------------------------------------------------
-# Pipeline KFP
+# Pipeline KFP — solo orquesta, no ejecuta lógica de negocio
 # ---------------------------------------------------------------------------
 
 @pipeline(
-    name="monitoring-drift-detection",
+    name="tfm-monitoring",
     description="Detecta drift con Evidently y lanza reentrenamiento si supera el umbral",
 )
 def monitoring_pipeline(
+    # Infraestructura GCP
     project_id: str,
     region: str,
-    config_json: str,      # DatasetPipelineConfig.to_json()
     pipeline_root: str,
-    env: str               = "dev",
+    env: str,
+    # Config completa — la usan internamente los componentes
+    config_json: str,
+    # Paths GCS pre-calculados en el caller (no se pueden construir dentro del pipeline)
+    reference_gcs_uri: str,          # gs://.../reference_sample.parquet
+    watermark_gcs_uri: str,          # gs://.../monitoring_watermark.json
+    report_gcs_prefix: str,          # gs://.../drift_reports/ (componente añade timestamp)
+    pipeline_yaml_gcs_uri: str,      # gs://.../compiled_pipeline.yaml
 ):
-    import json
-    cfg = json.loads(config_json)
-    dataset_name = cfg["name"]
-
-    gcs_base          = f"{pipeline_root}/{dataset_name}"
-    reference_gcs_uri = f"{gcs_base}/reference_sample.parquet"
-    watermark_gcs_uri = f"{gcs_base}/monitoring_watermark.json"
-    report_gcs_uri    = (
-        f"{gcs_base}/drift_reports/"
-        f"drift_report_{{{{$.pipeline_job_create_time}}}}.html"
-    )
-    pipeline_yaml_uri = f"{gcs_base}/compiled_pipeline.yaml"
-
     # ── Paso 1: Cargar datos de referencia (muestra del último entrenamiento) ─
     ref_task = load_reference_data(
-        project_id         = project_id,
-        reference_gcs_uri  = reference_gcs_uri,
+        project_id        = project_id,
+        reference_gcs_uri = reference_gcs_uri,
     )
 
     # ── Paso 2: Cargar nuevo batch de producción desde BigQuery ───────────────
@@ -72,31 +72,53 @@ def monitoring_pipeline(
 
     # ── Paso 3: Ejecutar análisis de drift con Evidently ──────────────────────
     drift_task = run_evidently_drift_report(
-        reference_data    = ref_task.outputs["reference_data"],
-        new_data          = new_task.outputs["new_data"],
-        config_json       = config_json,
-        project_id        = project_id,
-        report_gcs_uri    = report_gcs_uri,
+        reference_data = ref_task.outputs["reference_data"],
+        new_data       = new_task.outputs["new_data"],
+        config_json    = config_json,
+        project_id     = project_id,
+        report_gcs_uri = report_gcs_prefix,
     )
 
     # ── Paso 4: Decisión de reentrenamiento ───────────────────────────────────
-    decide_task = decide_and_trigger_retrain(
+    decide_and_trigger_retrain(
         drift_metrics         = drift_task.outputs["drift_metrics"],
         config_json           = config_json,
         project_id            = project_id,
         region                = region,
-        pipeline_yaml_gcs_uri = pipeline_yaml_uri,
+        pipeline_yaml_gcs_uri = pipeline_yaml_gcs_uri,
         pipeline_root         = pipeline_root,
         env                   = env,
     )
 
 
 # ---------------------------------------------------------------------------
-# Helpers de compilación y lanzamiento
+# Helpers
 # ---------------------------------------------------------------------------
 
-def _gcs_base(project_id: str, cfg: DatasetPipelineConfig, env: str) -> str:
-    return f"gs://{project_id}-tfm-iadata-data-{env}/vertex_pipelines/{cfg.name}"
+def _pipeline_root(project_id: str, cfg: DatasetPipelineConfig, env: str) -> str:
+    return f"gs://{project_id}-tfm-iadata-data-{env}/vertex_pipelines"
+
+
+def _build_parameter_values(
+    project_id: str,
+    region: str,
+    cfg: DatasetPipelineConfig,
+    env: str,
+) -> dict:
+    """Pre-calcula todos los paths que el pipeline necesita para orquestar."""
+    pipeline_root = _pipeline_root(project_id, cfg, env)
+    gcs_base      = f"{pipeline_root}/{cfg.name}"
+    return {
+        "project_id":            project_id,
+        "region":                region,
+        "pipeline_root":         pipeline_root,
+        "env":                   env,
+        "config_json":           cfg.to_json(),
+        "reference_gcs_uri":     f"{gcs_base}/reference_sample.parquet",
+        "watermark_gcs_uri":     f"{gcs_base}/monitoring_watermark.json",
+        "report_gcs_prefix":     f"{gcs_base}/drift_reports/",
+        "pipeline_yaml_gcs_uri": f"{gcs_base}/compiled_pipeline.yaml",
+    }
 
 
 def compile_monitoring_pipeline(output_path: str = "monitoring_pipeline.yaml") -> None:
@@ -104,7 +126,7 @@ def compile_monitoring_pipeline(output_path: str = "monitoring_pipeline.yaml") -
         pipeline_func=monitoring_pipeline,
         package_path=output_path,
     )
-    print(f"Monitoring pipeline compilado → {output_path}")
+    print(f"Monitoring pipeline compilado -> {output_path}")
 
 
 def run_monitoring_pipeline(
@@ -113,39 +135,31 @@ def run_monitoring_pipeline(
     cfg: DatasetPipelineConfig,
     env: str = "dev",
 ) -> None:
-    """Lanza el pipeline de monitorización para un dataset concreto."""
-    pipeline_root = _gcs_base(project_id, cfg, env)
-
+    pipeline_root = _pipeline_root(project_id, cfg, env)
     aiplatform.init(project=project_id, location=region)
     compile_monitoring_pipeline()
 
     # Subir el YAML compilado a GCS para que decide_and_trigger_retrain
     # lo use al lanzar el reentrenamiento
     from google.cloud import storage
-    gcs_client = storage.Client(project=project_id)
+    gcs_client  = storage.Client(project=project_id)
     bucket_name = f"{project_id}-tfm-iadata-data-{env}"
     blob_path   = f"vertex_pipelines/{cfg.name}/compiled_pipeline.yaml"
     gcs_client.bucket(bucket_name).blob(blob_path).upload_from_filename(
         "monitoring_pipeline.yaml"
     )
-    print(f"YAML subido → gs://{bucket_name}/{blob_path}")
+    print(f"YAML subido -> gs://{bucket_name}/{blob_path}")
 
     job = aiplatform.PipelineJob(
-        display_name   = f"{cfg.name}-monitoring-{datetime.now().strftime('%Y%m%d-%H%M')}",
-        template_path  = "monitoring_pipeline.yaml",
-        pipeline_root  = pipeline_root,
-        parameter_values = {
-            "project_id":   project_id,
-            "region":       region,
-            "config_json":  cfg.to_json(),
-            "pipeline_root": pipeline_root,
-            "env":          env,
-        },
-        enable_caching = False,
+        display_name     = f"{cfg.name}-monitoring-{datetime.now().strftime('%Y%m%d-%H%M')}",
+        template_path    = "monitoring_pipeline.yaml",
+        pipeline_root    = pipeline_root,
+        parameter_values = _build_parameter_values(project_id, region, cfg, env),
+        enable_caching   = False,
     )
     job.submit()
     print(f"Monitoring pipeline lanzado: {job.resource_name}")
-    print(f"Ver en consola: https://console.cloud.google.com/vertex-ai/pipelines?project={project_id}")
+    print(f"Consola: https://console.cloud.google.com/vertex-ai/pipelines?project={project_id}")
 
 
 # ---------------------------------------------------------------------------
@@ -156,19 +170,18 @@ def schedule_monitoring(
     project_id: str,
     region: str,
     cfg: DatasetPipelineConfig,
-    cron_expression: str,          # "0 6 * * 1" = cada lunes a las 6h UTC
+    cron_expression: str,
     env: str = "dev",
-    service_account: str = None,   # sa@project.iam.gserviceaccount.com
+    service_account: str = None,
 ) -> None:
     """
     Crea o actualiza un Cloud Scheduler job que lanza el monitoring pipeline
     según el cron especificado. El job llama directamente a la API de
     Vertex AI Pipelines vía HTTP.
     """
-    pipeline_root = _gcs_base(project_id, cfg, env)
+    pipeline_root = _pipeline_root(project_id, cfg, env)
     compile_monitoring_pipeline()
 
-    # Subir YAML a GCS
     from google.cloud import storage
     gcs_client  = storage.Client(project=project_id)
     bucket_name = f"{project_id}-tfm-iadata-data-{env}"
@@ -177,42 +190,35 @@ def schedule_monitoring(
         "monitoring_pipeline.yaml"
     )
 
-    # Body del pipeline job que Scheduler enviará a Vertex AI
     pipeline_job_body = {
         "displayName": f"{cfg.name}-monitoring-scheduled",
         "templateUri":  f"gs://{bucket_name}/{blob_path}",
         "pipelineSpec": {},
         "runtimeConfig": {
             "gcsOutputDirectory": pipeline_root,
-            "parameterValues": {
-                "project_id":    project_id,
-                "region":        region,
-                "config_json":   cfg.to_json(),
-                "pipeline_root": pipeline_root,
-                "env":           env,
-            },
+            "parameterValues":    _build_parameter_values(project_id, region, cfg, env),
         },
     }
 
     sa = service_account or f"vertex-pipelines@{project_id}.iam.gserviceaccount.com"
     scheduler_client = scheduler_v1.CloudSchedulerClient()
-    parent      = f"projects/{project_id}/locations/{region}"
-    job_name    = f"{parent}/jobs/{cfg.name}-monitoring"
-    vertex_url  = (
+    parent     = f"projects/{project_id}/locations/{region}"
+    job_name   = f"{parent}/jobs/{cfg.name}-monitoring"
+    vertex_url = (
         f"https://{region}-aiplatform.googleapis.com/v1/"
         f"projects/{project_id}/locations/{region}/pipelineJobs"
     )
 
     scheduler_job = scheduler_v1.Job(
-        name     = job_name,
-        schedule = cron_expression,
+        name      = job_name,
+        schedule  = cron_expression,
         time_zone = "UTC",
         http_target = scheduler_v1.HttpTarget(
-            uri          = vertex_url,
-            http_method  = scheduler_v1.HttpMethod.POST,
-            body         = json.dumps(pipeline_job_body).encode("utf-8"),
-            headers      = {"Content-Type": "application/json"},
-            oidc_token   = scheduler_v1.OidcToken(service_account_email=sa),
+            uri         = vertex_url,
+            http_method = scheduler_v1.HttpMethod.POST,
+            body        = json.dumps(pipeline_job_body).encode("utf-8"),
+            headers     = {"Content-Type": "application/json"},
+            oidc_token  = scheduler_v1.OidcToken(service_account_email=sa),
         ),
     )
 
@@ -234,26 +240,25 @@ def schedule_monitoring(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--project",  required=True, help="GCP project ID")
+    parser.add_argument("--project",  required=False, default="tfm-ms-497614")
     parser.add_argument("--region",   default="europe-west1")
     parser.add_argument("--env",      default="dev", choices=["dev", "prod"])
     parser.add_argument(
         "--dataset",
         default="impago_credito",
         choices=list(CONFIGS.keys()),
-        help="Nombre del dataset a monitorizar (definido en config.py)",
     )
     parser.add_argument(
         "--schedule",
         default=None,
-        help="Expresión cron para programar con Cloud Scheduler (ej: '0 6 * * 1'). "
+        help="Expresión cron para Cloud Scheduler (ej: '0 6 * * 1'). "
              "Si se omite, lanza el pipeline una sola vez.",
     )
     parser.add_argument("--compile-only", action="store_true")
     parser.add_argument(
         "--service-account",
         default=None,
-        help="Service account para Cloud Scheduler (por defecto: vertex-pipelines@PROJECT.iam.gserviceaccount.com)",
+        help="SA para Cloud Scheduler (por defecto: vertex-pipelines@PROJECT.iam.gserviceaccount.com)",
     )
     args = parser.parse_args()
 
@@ -263,11 +268,11 @@ if __name__ == "__main__":
         compile_monitoring_pipeline()
     elif args.schedule:
         schedule_monitoring(
-            project_id  = args.project,
-            region      = args.region,
-            cfg         = cfg,
+            project_id      = args.project,
+            region          = args.region,
+            cfg             = cfg,
             cron_expression = args.schedule,
-            env         = args.env,
+            env             = args.env,
             service_account = args.service_account,
         )
     else:

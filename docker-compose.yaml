@@ -1,44 +1,78 @@
 services:
-  # On-demand ETL runner — mirrors the Cloud Run jobs locally. It reads the
-  # source CSVs from GCS, transforms them to model-ready data and loads
-  # BigQuery, so it needs GCP credentials (ADC) mounted into the container.
-  #
-  # It does NOT start with `docker compose up` (it is on the "etl" profile).
-  # Run a single dataset on demand, e.g.:
-  #   docker compose run --rm etl --dataset telco
-  #   docker compose run --rm etl --dataset paysim
-  #   docker compose run --rm etl --dataset credit
-  etl:
-    build: data/ingestion
+  db:
+    build: data/ingestion/local
+    container_name: postgresdb_container
     env_file: .env
-    profiles: ["etl"]
-    volumes:
-      # Mount your Application Default Credentials so the BigQuery/GCS clients
-      # can authenticate. On Windows set GCLOUD_CONFIG_DIR to %APPDATA%\gcloud.
-      - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/root/.config/gcloud:ro
-
-  # Backend API (FastAPI). Signs GCS upload URLs and receives Eventarc events.
-  # On the "api" profile (not started by `docker compose up`): run on demand with
-  #   docker compose up api
-  # Needs ADC mounted for GCP access. Note: keyless URL signing requires a
-  # service-account identity; with plain user ADC the /uploads/sign endpoint
-  # cannot sign (set SIGNER_SERVICE_ACCOUNT + impersonation or a key for that).
-  api:
-    build: api
-    container_name: mlops_api_container
-    env_file: .env
-    profiles: ["api"]
+    restart: always
     ports:
-      - "${API_PORT:-8000}:8080"
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     volumes:
-      - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/root/.config/gcloud:ro
+      - db_data:/var/lib/postgresql/data
 
-  # Frontend (MLOps panel). Multi-stage build (Node -> Nginx) serving the React
-  # SPA on the host port. It does not depend on the data layer: today it uses
-  # mock data; when the API exists it will connect via VITE_API_BASE_URL.
+  data_pipeline:
+    build: data/ingestion
+    container_name: data_pipeline_container
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+     - ./datasets:/app/datasets
+    command: sh -c "python ingest_data.py && python ingest_credit_data.py && python ingest_telco.py && python ingest_paysim.py"
+
+  dbt:
+    build: data/transformation
+    container_name: dbt_container
+    env_file: .env
+    depends_on:
+      data_pipeline:
+        condition: service_completed_successfully
+    command: sh -c "dbt deps && dbt build"
+
+  # Backend FastAPI — inferencia local con artefactos de impagos/artefactos_mlops/
+  # En producción se usa Cloud Run (gcloud builds submit . --config=backend/cloudbuild.yaml)
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: mlops_backend_container
+    restart: unless-stopped
+    ports:
+      - "8000:8080"
+    environment:
+      - USE_LOCAL_ARTIFACTS=true
+    volumes:
+      - ./impagos/artefactos_mlops:/app/impagos/artefactos_mlops:ro
+
+  # Frontend (panel MLOps). Build multi-stage (Node -> Nginx) que sirve la SPA
+  # de React en el puerto 8080 del host.
   frontend:
     build: frontend
     container_name: mlops_frontend_container
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - backend
+
+  # Descarga de datos desde Kaggle. Paso MANUAL/OPCIONAL: no se ejecuta con
+  # `docker compose up` porque los CSV ya están versionados en el repo.
+  # Ejecutar solo cuando quieras refrescar los datos desde la fuente:
+  #   docker compose --profile download run --rm data_download
+  data_download:
+    build: data/ingestion
+    container_name: data_download_container
+    env_file: .env
+    profiles: ["download"]
+    volumes:
+     - ./datasets:/app/datasets
+    command: python download_data.py
+
+volumes:
+  db_data:

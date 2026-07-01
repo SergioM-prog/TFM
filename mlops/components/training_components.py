@@ -6,13 +6,27 @@ viajan en config_json (DatasetPipelineConfig.to_json()).
 from kfp.dsl import component, Dataset, Model, Metrics, Output, Input
 
 
-# Imagen base compartida por todos los componentes de ML
-_BASE_IMAGE = "us-docker.pkg.dev/vertex-ai/training/scikit-learn-cpu.1-3:latest"
+# Imagen base compartida por todos los componentes de ML.
+# Antes se usaba la imagen prebuilt de Vertex (scikit-learn-cpu.1-3), retirada por Google.
+# Usamos una imagen Python pública estable (la variante full incluye libgomp1 para LightGBM)
+# y declaramos el stack científico explícitamente en cada componente.
+_BASE_IMAGE = "python:3.10"
+
+# Stack científico que antes proveía la imagen base prebuilt.
+# scikit-learn se fija a 1.3.x para que los pickles del preprocessor (ColumnTransformer)
+# sean compatibles con el serving container de predicción prediction/sklearn-cpu.1-3.
+_SCI_STACK = [
+    "scikit-learn~=1.3.2",
+    "numpy<2.0",
+    "pandas>=2.0,<2.3",
+    "joblib>=1.3",
+    "pyarrow>=15.0",
+]
 
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["google-cloud-bigquery[pandas]>=3.20", "pyarrow>=15.0"],
+    packages_to_install=_SCI_STACK + ["google-cloud-bigquery[pandas]>=3.20"],
 )
 def extract_from_bigquery(
     project_id: str,
@@ -56,11 +70,12 @@ def extract_from_bigquery(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["pyarrow>=15.0"],
+    packages_to_install=_SCI_STACK,
 )
 def preprocess_and_split(
     train_test_data: Input[Dataset],
     target_col: str,
+    cat_cols_json: str,
     test_fraction: float,
     random_state: int,
     train_data: Output[Dataset],
@@ -75,6 +90,8 @@ def preprocess_and_split(
     Serializa el preprocesador ajustado como artefacto para reutilizarlo
     en inferencia y en el endpoint de Vertex AI.
     """
+    import json
+    import numpy as np
     import pandas as pd
     import joblib
     from pathlib import Path
@@ -86,14 +103,15 @@ def preprocess_and_split(
 
     df = pd.read_parquet(train_test_data.path)
 
-    CAT_COLS = [
-        "finalidad_prestamo",
-        "estado_verificacion_ingresos",
-        "tipo_solicitud",
-        "grado_riesgo",
-        "tipo_vivienda",
-    ]
+    # Las categóricas vienen de la config del dataset (cfg.cat_cols), no hardcodeadas.
+    # Solo se usan las que existan realmente en la tabla (defensivo frente a esquemas).
+    CAT_COLS = [c for c in json.loads(cat_cols_json) if c in df.columns]
     NUM_COLS = [c for c in df.columns if c not in CAT_COLS + [target_col]]
+
+    # Algunos ratios derivados contienen inf (división por cero). El SimpleImputer
+    # mediana rechaza inf ("Input X contains infinity"), así que lo convertimos a NaN
+    # para que el imputer lo trate como valor faltante. Mismo criterio que el backend.
+    df[NUM_COLS] = df[NUM_COLS].replace([np.inf, -np.inf], np.nan)
 
     df_train, df_test = train_test_split(
         df,
@@ -130,53 +148,182 @@ def preprocess_and_split(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["lightgbm>=4.4", "pyarrow>=15.0"],
+    packages_to_install=_SCI_STACK + [
+        "lightgbm>=4.4",
+        "optuna>=3.6",
+        "google-cloud-aiplatform>=1.60",
+        "google-cloud-storage>=2.16",
+    ],
 )
 def train_lightgbm(
     train_data: Input[Dataset],
     target_col: str,
+    # Valores de referencia: usados como fallback cuando no hay champion
     n_estimators: int,
     learning_rate: float,
     num_leaves: int,
     random_state: int,
+    # Estrategia B
+    inherit_champion_params: bool,
+    model_display_name: str,
+    project_id: str,
+    region: str,
+    config_json: str,
     model_artifact: Output[Model],
 ) -> None:
     """
-    Entrena LightGBM con early stopping sobre un split de validación interno.
-    Serializa el modelo entrenado como artefacto.
+    Entrena LightGBM con Estrategia B de hiperparámetros:
+
+    inherit_champion_params=True  → retrain urgente (drift detectado):
+        Lee los parámetros del modelo champion en Vertex AI Model Registry.
+        Si no existe champion, usa los valores de referencia de la config.
+        Tiempo estimado: 30-60 min.
+
+    inherit_champion_params=False → retrain periódico planificado:
+        Búsqueda Bayesiana completa con Optuna TPE sobre el espacio definido
+        en HPSearchSpace. Tiempo estimado: 1-2 h según n_trials.
+
+    En ambos casos guarda lgbm_params.json en el artifact dir para que
+    el siguiente retrain pueda leer los parámetros usados.
     """
+    import json
     import pandas as pd
     import joblib
     import lightgbm as lgb
     from pathlib import Path
     from sklearn.model_selection import train_test_split
+    from sklearn.metrics import roc_auc_score
 
     df = pd.read_parquet(train_data.path)
-    X = df.drop(columns=[target_col]).values
-    y = df[target_col].values
+    X_all = df.drop(columns=[target_col]).values
+    y_all = df[target_col].values
 
-    neg = (y == 0).sum()
-    pos = (y == 1).sum()
+    neg = (y_all == 0).sum()
+    pos = (y_all == 1).sum()
     scale_pos_weight = neg / pos
-    print(f"scale_pos_weight: {scale_pos_weight:.2f}")
+    print(f"Distribución: {neg:,} negativos / {pos:,} positivos  (spw={scale_pos_weight:.2f})")
 
     X_tr, X_val, y_tr, y_val = train_test_split(
-        X, y, test_size=0.15, stratify=y, random_state=random_state
+        X_all, y_all, test_size=0.15, stratify=y_all, random_state=random_state
     )
 
+    # ── Resolución de hiperparámetros ─────────────────────────────────────────
+    res_n_est  = n_estimators
+    res_lr     = learning_rate
+    res_leaves = num_leaves
+    res_mcs    = 50
+    param_source = "config_fallback"
+
+    if inherit_champion_params:
+        # Intentar heredar params del champion en Model Registry
+        try:
+            from google.cloud import aiplatform, storage as gcs_storage
+            aiplatform.init(project=project_id, location=region)
+            all_versions = aiplatform.Model.list(
+                filter=f'display_name="{model_display_name}"',
+                project=project_id,
+                location=region,
+            )
+            champion = None
+            for m in all_versions:
+                if "champion" in (m.version_aliases or []):
+                    champion = m
+                    break
+
+            if champion is not None:
+                artifact_uri = champion.artifact_uri   # gs://bucket/prefix
+                bucket_name, blob_prefix = artifact_uri.replace("gs://", "").split("/", 1)
+                params_blob = (
+                    gcs_storage.Client(project=project_id)
+                    .bucket(bucket_name)
+                    .blob(f"{blob_prefix}/lgbm_params.json")
+                )
+                if params_blob.exists():
+                    saved = json.loads(params_blob.download_as_text())
+                    res_n_est  = saved["n_estimators"]
+                    res_lr     = saved["learning_rate"]
+                    res_leaves = saved["num_leaves"]
+                    res_mcs    = saved.get("min_child_samples", 50)
+                    param_source = "champion"
+                    print(f"[INHERIT] Params del champion '{model_display_name}':")
+                    print(f"  n_estimators={res_n_est}, lr={res_lr:.4f}, "
+                          f"num_leaves={res_leaves}, min_child_samples={res_mcs}")
+                else:
+                    print("[INHERIT] Champion existe pero sin lgbm_params.json → usando config")
+            else:
+                print(f"[INHERIT] Sin champion para '{model_display_name}' → usando config")
+        except Exception as exc:
+            print(f"[INHERIT] Error leyendo champion ({exc}) → usando config")
+
+    else:
+        # Búsqueda Bayesiana completa con Optuna TPE
+        import optuna
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+
+        hp = json.loads(config_json).get("hp_search", {})
+        n_trials  = hp.get("n_trials", 30)
+        n_est_min = hp.get("n_estimators_min", 200)
+        n_est_max = hp.get("n_estimators_max", 1500)
+        lr_min    = hp.get("learning_rate_min", 0.01)
+        lr_max    = hp.get("learning_rate_max", 0.30)
+        nl_min    = hp.get("num_leaves_min", 20)
+        nl_max    = hp.get("num_leaves_max", 200)
+        mcs_min   = hp.get("min_child_samples_min", 20)
+        mcs_max   = hp.get("min_child_samples_max", 200)
+
+        print(f"[HP SEARCH] Búsqueda Optuna TPE: {n_trials} trials")
+
+        def objective(trial):
+            mdl = lgb.LGBMClassifier(
+                n_estimators      = trial.suggest_int("n_estimators", n_est_min, n_est_max),
+                learning_rate     = trial.suggest_float("learning_rate", lr_min, lr_max, log=True),
+                num_leaves        = trial.suggest_int("num_leaves", nl_min, nl_max),
+                min_child_samples = trial.suggest_int("min_child_samples", mcs_min, mcs_max),
+                subsample         = 0.8,
+                colsample_bytree  = 0.8,
+                scale_pos_weight  = scale_pos_weight,
+                random_state      = random_state,
+                n_jobs            = -1,
+                verbose           = -1,
+            )
+            mdl.fit(
+                X_tr, y_tr,
+                eval_set=[(X_val, y_val)],
+                callbacks=[lgb.early_stopping(50, verbose=False)],
+            )
+            return roc_auc_score(y_val, mdl.predict_proba(X_val)[:, 1])
+
+        study = optuna.create_study(
+            direction="maximize",
+            sampler=optuna.samplers.TPESampler(seed=random_state),
+        )
+        study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
+
+        best = study.best_params
+        res_n_est  = best["n_estimators"]
+        res_lr     = best["learning_rate"]
+        res_leaves = best["num_leaves"]
+        res_mcs    = best["min_child_samples"]
+        param_source = f"optuna_auc_{study.best_value:.4f}_{n_trials}trials"
+
+        print(f"[HP SEARCH] Mejor AUC={study.best_value:.4f}")
+        print(f"  n_estimators={res_n_est}, lr={res_lr:.4f}, "
+              f"num_leaves={res_leaves}, min_child_samples={res_mcs}")
+
+    # ── Entrenamiento final ───────────────────────────────────────────────────
+    print(f"\n[TRAIN] Fuente de params: {param_source}")
     model = lgb.LGBMClassifier(
-        n_estimators=n_estimators,
-        learning_rate=learning_rate,
-        num_leaves=num_leaves,
-        min_child_samples=50,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        scale_pos_weight=scale_pos_weight,
-        random_state=random_state,
-        n_jobs=-1,
-        verbose=-1,
+        n_estimators      = res_n_est,
+        learning_rate     = res_lr,
+        num_leaves        = res_leaves,
+        min_child_samples = res_mcs,
+        subsample         = 0.8,
+        colsample_bytree  = 0.8,
+        scale_pos_weight  = scale_pos_weight,
+        random_state      = random_state,
+        n_jobs            = -1,
+        verbose           = -1,
     )
-
     model.fit(
         X_tr, y_tr,
         eval_set=[(X_val, y_val)],
@@ -187,12 +334,24 @@ def train_lightgbm(
     )
     print(f"Árboles entrenados: {model.best_iteration_}")
 
+    # ── Persistir artefactos ──────────────────────────────────────────────────
     out_dir = Path(model_artifact.path)
     out_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, out_dir / "model.pkl")
 
+    # Guardar los params resueltos para que el próximo retrain pueda heredarlos
+    resolved_params = {
+        "n_estimators":      res_n_est,
+        "learning_rate":     res_lr,
+        "num_leaves":        res_leaves,
+        "min_child_samples": res_mcs,
+        "param_source":      param_source,
+    }
+    (out_dir / "lgbm_params.json").write_text(json.dumps(resolved_params, indent=2))
+    print(f"Params guardados en artifact dir para herencia futura")
 
-@component(base_image=_BASE_IMAGE, packages_to_install=["lightgbm>=4.4", "pyarrow>=15.0"])
+
+@component(base_image=_BASE_IMAGE, packages_to_install=_SCI_STACK + ["lightgbm>=4.4"])
 def evaluate_model(
     test_data: Input[Dataset],
     model_artifact: Input[Model],
@@ -245,7 +404,8 @@ def evaluate_model(
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["google-cloud-aiplatform>=1.60", "lightgbm>=4.4", "pyarrow>=15.0"],
+    packages_to_install=_SCI_STACK + ["google-cloud-aiplatform>=1.60", "lightgbm>=4.4",
+                                      "google-cloud-storage>=2.16"],
 )
 def register_model_to_registry(
     model_artifact: Input[Model],
@@ -259,6 +419,8 @@ def register_model_to_registry(
 ) -> str:
     """
     Sube el modelo al Vertex AI Model Registry si supera el umbral de AUC.
+    Copia el preprocessor al directorio del modelo para que el Cloud Run backend
+    pueda descargar ambos artefactos desde un único artifact_uri.
     Gestiona versiones mediante aliases:
       - 'challenger': toda versión recién subida
       - 'champion':   se asigna manualmente (o automáticamente si es el primero)
@@ -266,6 +428,7 @@ def register_model_to_registry(
     Devuelve el resource_name del modelo registrado, o cadena vacía si no pasa el umbral.
     """
     import json
+    import shutil
     from pathlib import Path
     from google.cloud import aiplatform
 
@@ -276,7 +439,19 @@ def register_model_to_registry(
 
     aiplatform.init(project=project_id, location=region)
 
-    opt_thr_path = Path(model_artifact.path) / "optimal_threshold.json"
+    model_dir  = Path(model_artifact.path)
+    preproc_dir = Path(preprocessor_artifact.path)
+
+    # Copiar preprocessor al directorio del modelo para que ambos queden bajo artifact_uri
+    for fname in ["preprocessor.pkl", "feature_names.pkl"]:
+        src = preproc_dir / fname
+        if src.exists():
+            shutil.copy2(src, model_dir / fname)
+            print(f"Copiado {fname} → artifact dir del modelo")
+        else:
+            print(f"[WARN] {fname} no encontrado en preprocessor_artifact")
+
+    opt_thr_path = model_dir / "optimal_threshold.json"
     opt_thr = json.loads(opt_thr_path.read_text()) if opt_thr_path.exists() else {"lgbm": 0.5}
 
     # Labels con métricas — visibles en la UI de Vertex AI
@@ -285,9 +460,25 @@ def register_model_to_registry(
         "threshold": str(round(opt_thr["lgbm"], 4)).replace(".", "_"),
     }
 
-    # upload() crea una nueva versión si ya existe un modelo con ese display_name
+    # Versionado: para que cada reentrenamiento cree una NUEVA VERSIÓN (v2, v3…)
+    # del mismo modelo en lugar de un recurso nuevo, hay que pasar parent_model.
+    # Tomamos como raíz del linaje el modelo que tenga el alias 'champion'
+    # (robusto a recursos huérfanos de runs anteriores); si no hay, el primero
+    # que exista; si no existe ninguno, parent=None → se crea el modelo inicial.
+    existing = aiplatform.Model.list(
+        filter=f'display_name="{model_display_name}"',
+        project=project_id,
+        location=region,
+    )
+    parent_model = None
+    if existing:
+        champ = next((m for m in existing if "champion" in (m.version_aliases or [])), None)
+        parent_model = (champ or existing[0]).resource_name.split("@")[0]
+        print(f"Subiendo como nueva versión de: {parent_model}")
+
     model = aiplatform.Model.upload(
         display_name=model_display_name,
+        parent_model=parent_model,               # None → crea modelo nuevo; resource_name → nueva versión
         artifact_uri=model_artifact.path,        # GCS path al directorio del modelo
         serving_container_image_uri=serving_container_image,
         serving_container_environment_variables={
@@ -301,27 +492,31 @@ def register_model_to_registry(
     print(f"  Versión:  {model.version_id}")
     print(f"  AUC:      {auc:.4f}")
     print(f"  Umbral:   {opt_thr['lgbm']:.4f}")
+    # Gestión de aliases vía ModelRegistry: la API correcta vive en
+    # model.versioning_registry, NO en el objeto Model (que no tiene add_version_aliases).
+    registry = model.versioning_registry
+    registry.add_version_aliases(new_aliases=["challenger"], version=model.version_id)
     print("  Alias asignado: 'challenger'  (promueve a 'champion' tras validación manual)")
 
-    # Asignar alias 'challenger' a esta versión
-    model.add_version_aliases(["challenger"])
-
-    # Si es la primera versión, promover directamente a champion
-    all_versions = aiplatform.Model.list(
-        filter=f'display_name="{model_display_name}"',
-        project=project_id,
-        location=region,
-    )
-    if len(all_versions) == 1:
-        model.add_version_aliases(["champion"])
-        print("  Primera versión → alias 'champion' asignado automáticamente")
+    # Si todavía no existe ningún champion, promover esta versión automáticamente.
+    # IMPORTANTE: enumerar TODAS las versiones con registry.list_versions(); usar
+    # aiplatform.Model.list() solo devuelve la versión por defecto y no "vería" el
+    # champion en una versión antigua → re-promovería el challenger por error.
+    versions = registry.list_versions()
+    has_champion = any("champion" in (v.version_aliases or []) for v in versions)
+    if not has_champion:
+        registry.add_version_aliases(new_aliases=["champion"], version=model.version_id)
+        print("  Sin champion previo → alias 'champion' asignado automáticamente")
+    else:
+        print("  Ya existe un champion → esta versión queda solo como 'challenger' "
+              "(promoción = decisión manual)")
 
     return model.resource_name
 
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=["google-cloud-storage>=2.16", "pyarrow>=15.0"],
+    packages_to_install=_SCI_STACK + ["google-cloud-storage>=2.16"],
 )
 def save_reference_sample(
     train_test_data: Input[Dataset],
