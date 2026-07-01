@@ -1,11 +1,9 @@
 google-cloud-bigquery==3.11.0
-gcsfs==2024.2.0
-google-cloud-bigquery-storage==2.22.0
+# gcsfs pins a matching fsspec; pandas 3.0.x needs fsspec>=2024.10.0 to read
+# gs:// paths, so keep gcsfs at or above that release.
+gcsfs>=2024.10.0
 pandas==3.0.3
-pandas-gbq==0.35.0
+# Cap below 2.0: pyarrow 14 is compiled against NumPy 1.x and crashes under
+# NumPy 2 ("_ARRAY_API not found"). Keep this until pyarrow is bumped to >=16.
+numpy>=1.26,<2
 pyarrow==14.0.0
-db-dtypes==1.2.0
-python-dotenv==1.0.0
-kaggle==2.2.0
-sqlalchemy==2.0.50
-psycopg2-binary==2.9.12

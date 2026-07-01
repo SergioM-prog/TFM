@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Link2, Download, Clock, Radio, Database } from 'lucide-react';
+import { Plus, Link2, Download, Clock, Radio, Database, Sparkles } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Sparkline } from '../../components/charts/Sparkline';
@@ -12,6 +12,8 @@ import type { Model } from '../../types/model';
 
 interface ModelCardProps {
   model: Model;
+  /** El modelo ha recibido nuevos datos a inferir hoy (aviso en la tarjeta). */
+  hasNewData?: boolean;
   /** Muestra el control de selección para comparar modelos. */
   selectable?: boolean;
   /** La tarjeta está marcada para comparar. */
@@ -23,6 +25,7 @@ interface ModelCardProps {
 
 export function ModelCard({
   model,
+  hasNewData = false,
   selectable = false,
   selected = false,
   selectDisabled = false,
@@ -49,7 +52,13 @@ export function ModelCard({
     <>
       <Card
         interactive
-        className={`flex flex-col ${selected ? 'ring-2 ring-brand-500' : ''}`}
+        className={`flex flex-col ${
+          selected
+            ? 'ring-2 ring-brand-500'
+            : hasNewData
+              ? 'ring-2 ring-amber-300'
+              : ''
+        }`}
       >
         {/* Cuerpo clicable → detalle */}
         <button
@@ -67,6 +76,16 @@ export function ModelCard({
             </div>
             <StatusBadge status={model.status} />
           </div>
+
+          {/* Aviso: se han subido nuevos datos a inferir hoy */}
+          {hasNewData && (
+            <div className="mt-3">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">
+                <Sparkles size={12} />
+                Nuevos datos hoy
+              </span>
+            </div>
+          )}
 
           {/* Sparkline */}
           <div className="mt-4">

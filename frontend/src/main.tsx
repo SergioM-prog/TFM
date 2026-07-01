@@ -5,6 +5,7 @@ import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { ModelsProvider } from './context/ModelsContext';
 import { ToastProvider } from './context/ToastContext';
+import { UploadsProvider } from './context/UploadsContext';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -12,9 +13,11 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
-          <ModelsProvider>
-            <App />
-          </ModelsProvider>
+          <UploadsProvider>
+            <ModelsProvider>
+              <App />
+            </ModelsProvider>
+          </UploadsProvider>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>

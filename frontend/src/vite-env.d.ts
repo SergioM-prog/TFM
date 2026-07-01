@@ -8,3 +8,13 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Runtime config injected by the container (public/env-config.js). Lets the
+ *  deployed image point at the API without a rebuild. */
+interface AppRuntimeConfig {
+  apiBaseUrl?: string;
+}
+
+interface Window {
+  __APP_CONFIG__?: AppRuntimeConfig;
+}

@@ -1,10 +1,10 @@
 [
   {"name": "customerID", "type": "STRING", "mode": "NULLABLE"},
   {"name": "gender", "type": "STRING", "mode": "NULLABLE"},
-  {"name": "SeniorCitizen", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "SeniorCitizen", "type": "INTEGER", "mode": "NULLABLE"},
   {"name": "Partner", "type": "STRING", "mode": "NULLABLE"},
   {"name": "Dependents", "type": "STRING", "mode": "NULLABLE"},
-  {"name": "tenure", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "tenure", "type": "INTEGER", "mode": "NULLABLE"},
   {"name": "PhoneService", "type": "STRING", "mode": "NULLABLE"},
   {"name": "MultipleLines", "type": "STRING", "mode": "NULLABLE"},
   {"name": "InternetService", "type": "STRING", "mode": "NULLABLE"},
@@ -17,7 +17,7 @@
   {"name": "Contract", "type": "STRING", "mode": "NULLABLE"},
   {"name": "PaperlessBilling", "type": "STRING", "mode": "NULLABLE"},
   {"name": "PaymentMethod", "type": "STRING", "mode": "NULLABLE"},
-  {"name": "MonthlyCharges", "type": "STRING", "mode": "NULLABLE"},
-  {"name": "TotalCharges", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "MonthlyCharges", "type": "FLOAT", "mode": "NULLABLE"},
+  {"name": "TotalCharges", "type": "FLOAT", "mode": "NULLABLE"},
   {"name": "Churn", "type": "STRING", "mode": "NULLABLE"}
 ]

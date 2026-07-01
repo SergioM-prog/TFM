@@ -6,6 +6,7 @@ import {
   PanelLeft,
   Boxes,
   BellRing,
+  History,
   LogOut,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -17,6 +18,7 @@ interface SidebarProps {
 
 const links = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/inferencias', label: 'Inferencias', icon: History, end: false },
   { to: '/alertas', label: 'Alertas', icon: BellRing, end: false },
   { to: '/ajustes', label: 'Ajustes', icon: Settings, end: false },
 ];

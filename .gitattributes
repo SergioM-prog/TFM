@@ -1,0 +1,10 @@
+# Normalise line endings so files behave the same on every machine.
+# Shell scripts MUST be LF: they run in Linux containers (and Git Bash), where a
+# CRLF shebang (#!/bin/sh\r) makes the kernel look for the interpreter "/bin/sh\r"
+# and the container fails to start with a misleading "no such file or directory".
+*.sh            text eol=lf
+
+# Files baked into Linux container images — keep them LF too.
+frontend/docker-entrypoint.sh text eol=lf
+frontend/nginx.conf           text eol=lf
+**/Dockerfile                 text eol=lf
