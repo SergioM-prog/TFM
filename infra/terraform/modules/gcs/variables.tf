@@ -18,3 +18,14 @@ variable "force_destroy" {
   description = "Allow deleting a non-empty bucket on destroy."
   default     = false
 }
+
+variable "cors" {
+  description = "CORS rules for the bucket (needed for browser uploads via signed URLs)."
+  type = list(object({
+    origin          = list(string)
+    method          = list(string)
+    response_header = list(string)
+    max_age_seconds = number
+  }))
+  default = []
+}

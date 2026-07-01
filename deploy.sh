@@ -127,6 +127,7 @@ REPO="${APP_NAME}-etl-${ENV}"
 IMAGE_TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/etl:${IMAGE_TAG}"
 FRONTEND_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/frontend:${IMAGE_TAG}"
+API_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/api:${IMAGE_TAG}"
 
 echo ""
 echo "Environment  : $ENV"
@@ -136,6 +137,7 @@ echo "State bucket : gs://$STATE_BUCKET"
 echo "Raw bucket   : gs://$RAW_BUCKET"
 echo "ETL image    : $IMAGE_URI"
 echo "Front image  : $FRONTEND_IMAGE_URI"
+echo "API image    : $API_IMAGE_URI"
 echo ""
 read -p "Continue with this deployment? (yes/no): " CONFIRM
 [ "$CONFIRM" = "yes" ] || { echo "Cancelled."; exit 1; }
@@ -177,6 +179,10 @@ gcloud services enable \
   artifactregistry.googleapis.com \
   cloudbuild.googleapis.com \
   run.googleapis.com \
+  eventarc.googleapis.com \
+  pubsub.googleapis.com \
+  iamcredentials.googleapis.com \
+  cloudresourcemanager.googleapis.com \
   --project="$PROJECT_ID"
 echo "APIs enabled."
 
@@ -207,6 +213,10 @@ gcloud builds submit frontend \
   --tag "$FRONTEND_IMAGE_URI" \
   --project "$PROJECT_ID"
 echo "Pushed $FRONTEND_IMAGE_URI"
+gcloud builds submit api \
+  --tag "$API_IMAGE_URI" \
+  --project "$PROJECT_ID"
+echo "Pushed $API_IMAGE_URI"
 
 # =============================================================================
 # PHASE 4 — Upload source CSVs from datasets/ to the raw bucket (idempotent)
@@ -245,12 +255,15 @@ environment        = "$ENV"
 app_name           = "$APP_NAME"
 image_uri          = "$IMAGE_URI"
 frontend_image_uri = "$FRONTEND_IMAGE_URI"
+api_image_uri      = "$API_IMAGE_URI"
 EOF
 apply_layer 01_data
 
-# Surface the frontend URL.
+# Surface the frontend and API URLs.
 FRONTEND_URL=$(terraform -chdir="infra/terraform/envs/$ENV/01_data" output -raw frontend_url 2>/dev/null || true)
 [ -n "$FRONTEND_URL" ] && echo "Frontend deployed at: $FRONTEND_URL"
+API_URL=$(terraform -chdir="infra/terraform/envs/$ENV/01_data" output -raw api_url 2>/dev/null || true)
+[ -n "$API_URL" ] && echo "API deployed at: $API_URL"
 
 # =============================================================================
 # PHASE 6 — Execute the ETL jobs (optional)

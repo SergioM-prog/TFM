@@ -1,0 +1,7 @@
+project_id         = "tfm-ms-497614"
+region             = "europe-west1"
+environment        = "dev"
+app_name           = "tfm-iadata"
+image_uri          = "europe-west1-docker.pkg.dev/tfm-ms-497614/tfm-iadata-etl-dev/etl:45edace"
+frontend_image_uri = "europe-west1-docker.pkg.dev/tfm-ms-497614/tfm-iadata-etl-dev/frontend:45edace"
+api_image_uri      = "europe-west1-docker.pkg.dev/tfm-ms-497614/tfm-iadata-etl-dev/api:45edace"

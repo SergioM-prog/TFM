@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { UploadCloud, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { UploadCloud, FileSpreadsheet } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../context/ToastContext';
-import { uploadBatch } from '../../services/modelsService';
+import { useUploads } from '../../context/UploadsContext';
+import { defaultModelForCard } from '../uploads/inferenceModels';
 import type { Model } from '../../types/model';
 
 interface AddDataModalProps {
@@ -12,30 +13,31 @@ interface AddDataModalProps {
   onClose: () => void;
 }
 
-/** Modal para subir un CSV simulando inferencia en batch. */
+/** Modal para adjuntar un CSV y lanzar inferencia en batch sobre el modelo desde
+ *  cuya tarjeta se abrió (no hace falta elegirlo). La subida arranca en segundo
+ *  plano (la gestiona el tray). */
 export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
+  // El modelo destino queda determinado por la tarjeta desde la que se abre.
+  const modelId = defaultModelForCard(model.id);
   const { showToast } = useToast();
+  const { startUpload } = useUploads();
 
   function reset() {
     setFile(null);
-    setUploading(false);
   }
 
   function handleClose() {
-    if (uploading) return;
     reset();
     onClose();
   }
 
-  async function handleUpload() {
+  function handleUpload() {
     if (!file) return;
-    setUploading(true);
-    const { rows } = await uploadBatch(model.id, file.name);
-    setUploading(false);
-    showToast(`${rows.toLocaleString('es-ES')} filas procesadas en batch`, 'success');
+    startUpload(modelId, file);
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+    showToast(`Procesando ${file.name} (${sizeMb} MB) en segundo plano`, 'info');
     reset();
     onClose();
   }
@@ -44,16 +46,15 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
     <Modal
       open={open}
       onClose={handleClose}
-      title="Añadir datos (Batch)"
-      description={`Sube un CSV para ejecutar inferencia en batch sobre "${model.name}".`}
+      title={`Inferencia modelo · ${model.name}`}
+      description="Sube un CSV con nuevos registros para ejecutar inferencia en batch."
       footer={
         <>
-          <Button variant="secondary" onClick={handleClose} disabled={uploading}>
+          <Button variant="secondary" onClick={handleClose}>
             Cancelar
           </Button>
-          <Button onClick={handleUpload} disabled={!file || uploading}>
-            {uploading && <Loader2 className="animate-spin" size={16} />}
-            {uploading ? 'Procesando…' : 'Ejecutar inferencia'}
+          <Button onClick={handleUpload} disabled={!file}>
+            Ejecutar inferencia
           </Button>
         </>
       }
@@ -75,7 +76,9 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
           <>
             <FileSpreadsheet className="text-brand-500" size={32} />
             <p className="text-sm font-medium text-slate-700">{file.name}</p>
-            <p className="text-xs text-slate-400">Haz clic para cambiar el archivo</p>
+            <p className="text-xs text-slate-400">
+              {(file.size / (1024 * 1024)).toFixed(2)} MB · haz clic para cambiar
+            </p>
           </>
         ) : (
           <>
@@ -87,6 +90,11 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
           </>
         )}
       </button>
+
+      <p className="mt-4 text-xs text-slate-400">
+        La subida continúa en segundo plano: podrás seguir su progreso en el panel
+        inferior derecho sin bloquear la sesión.
+      </p>
     </Modal>
   );
 }

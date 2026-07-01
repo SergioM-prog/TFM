@@ -5,6 +5,8 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { AddModelPage } from './pages/AddModelPage';
 import { ModelDetailPage } from './pages/ModelDetailPage';
+import { InferencesPage } from './pages/InferencesPage';
+import { InferenceDetailPage } from './pages/InferenceDetailPage';
 import { AlertsPage } from './pages/AlertsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -20,6 +22,8 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="add-model" element={<AddModelPage />} />
           <Route path="model/:id" element={<ModelDetailPage />} />
+          <Route path="inferencias" element={<InferencesPage />} />
+          <Route path="inferencias/:batchId" element={<InferenceDetailPage />} />
           <Route path="alertas" element={<AlertsPage />} />
           <Route path="ajustes" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -42,6 +42,12 @@ variable "env" {
   default     = {}
 }
 
+variable "service_account" {
+  type        = string
+  description = "Runtime service account email (empty = Cloud Run default SA)."
+  default     = ""
+}
+
 variable "min_instances" {
   type        = number
   description = "Minimum instances (0 = scale to zero)."

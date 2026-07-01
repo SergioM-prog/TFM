@@ -17,3 +17,8 @@ output "etl_runner_sa_email" {
   description = "Email of the ETL Cloud Run runtime service account."
   value       = google_service_account.etl_runner.email
 }
+
+output "api_sa_email" {
+  description = "Email of the backend API Cloud Run runtime service account."
+  value       = google_service_account.api.email
+}
