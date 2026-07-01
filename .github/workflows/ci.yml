@@ -21,14 +21,10 @@ jobs:
         run: pip install -r mlops/requirements.txt
 
       - name: Compile training pipeline
-        run: |
-          cd mlops
-          python -m pipelines.training_pipeline --compile-only
+        run: python -m mlops.pipelines.training_pipeline --compile-only
 
       - name: Compile monitoring pipeline
-        run: |
-          cd mlops
-          python -m pipelines.monitoring_pipeline --compile-only
+        run: python -m mlops.pipelines.monitoring_pipeline --compile-only
 
   lint-dbt:
     name: Lint dbt models
@@ -38,9 +34,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install dbt-core dbt-bigquery
+      - run: pip install dbt-core dbt-postgres
+      - name: dbt deps
+        working-directory: data/transformation
+        run: dbt deps
       - name: dbt parse (syntax check)
         working-directory: data/transformation
         run: dbt parse --profiles-dir . --target dev
         env:
-          DBT_BIGQUERY_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
