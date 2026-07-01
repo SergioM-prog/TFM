@@ -66,7 +66,16 @@ def _nullify(s: pd.Series) -> pd.Series:
     return s.str.strip().replace("", None)
 
 
-def transform_credit(df: pd.DataFrame) -> pd.DataFrame:
+def transform_credit(df: pd.DataFrame, for_inference: bool = False) -> pd.DataFrame:
+    """Transformación model-ready del dataset de crédito (lógica de la rama pipeline).
+
+    Cuando ``for_inference`` es True los datos provienen de una subida del
+    frontend para inferencia batch: llegan SIN la columna objetivo
+    (estado_prestamo), por lo que los pasos de filtrado por etiqueta (1) y de
+    derivación del target (10) se omiten automáticamente — están protegidos por
+    ``if "estado_prestamo" in df.columns``. El resto de la transformación es
+    idéntica al path de entrenamiento.
+    """
     df = df.copy()
 
     # ── 1. Filtrar filas sin label válido (data leakage) ─────────────────────

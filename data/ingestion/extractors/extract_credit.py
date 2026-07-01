@@ -30,25 +30,49 @@ COLUMNS = [
 ]
 
 
-def extract_credit(source: str = CREDIT_GCS_URI) -> Generator[pd.DataFrame, None, None]:
+def extract_credit(
+    source: str = CREDIT_GCS_URI, for_inference: bool = False
+) -> Generator[pd.DataFrame, None, None] | pd.DataFrame | None:
     """
-    Lee el CSV de crédito en chunks. Acepta ruta GCS (gs://...) o ruta local.
+    Lee el CSV de crédito. Acepta ruta GCS (gs://...) o ruta local.
+
+    - Entrenamiento (for_inference=False): devuelve un GENERADOR que produce
+      chunks de CHUNK_SIZE filas (memoria acotada) — comportamiento original.
+    - Inferencia (for_inference=True): la subida del frontend llega SIN la
+      columna objetivo (estado_prestamo); el fichero es pequeño, así que se lee
+      completo como un único DataFrame y se devuelve directamente.
     """
     is_gcs = source.startswith("gs://")
 
     if is_gcs:
         import gcsfs
         fs = gcsfs.GCSFileSystem()
-        gcs_path = source.removeprefix("gs://")
-        if not fs.exists(gcs_path):
-            logger.warning("Credit file not found in GCS: %s — skipping", source)
-            return
+        exists = fs.exists(source.removeprefix("gs://"))
     else:
         import os
-        if not os.path.exists(source):
-            logger.warning("Credit file not found locally: %s — skipping", source)
-            return
+        exists = os.path.exists(source)
 
+    if not exists:
+        logger.warning("Credit file not found: %s — skipping", source)
+        return None if for_inference else iter(())
+
+    if for_inference:
+        usecols = [c for c in COLUMNS if c != "estado_prestamo"]
+        df = pd.read_csv(
+            source,
+            sep=";",
+            usecols=usecols,
+            dtype=str,
+            keep_default_na=False,
+            encoding="utf-8-sig",
+        )
+        logger.info("Extracted %d credit rows for inference (full load)", len(df))
+        return df
+
+    return _iter_credit_chunks(source)
+
+
+def _iter_credit_chunks(source: str) -> Generator[pd.DataFrame, None, None]:
     reader = pd.read_csv(
         source,
         sep=";",
