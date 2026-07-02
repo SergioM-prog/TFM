@@ -111,7 +111,8 @@ TFM-IA-DATA/
 │   │   ├── extractors/  transformers/  loaders/
 │   │   ├── Dockerfile  requirements.txt
 │   │   └── .dockerignore
-│   └── exploration/          # EDA por tema (notebooks) — fuente del FE de crédito
+│   ├── exploration/          # EDA por tema (notebooks) — fuente del FE de crédito
+│   └── transformation/       # Proyecto dbt LEGACY — no se usa (ver nota)
 │
 ├── api/                      # Backend FastAPI (Cloud Run): firma de subidas + Eventarc
 │   ├── app/                  # main · config · schemas · routers/ · services/
@@ -130,8 +131,9 @@ TFM-IA-DATA/
         └── prod/ 00_base/  01_data/   (estructura; sin recursos cloud aún)
 ```
 
-> **Sin dbt.** Todas las transformaciones se hacen desde el script de ingesta
-> (`data/ingestion/transformers/`). No hay capa de transformación aparte.
+> **dbt no se usa.** Todas las transformaciones se hacen desde el script de
+> ingesta. El directorio `data/transformation/` queda como legacy y es candidato
+> a eliminarse.
 
 ---
 

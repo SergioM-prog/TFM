@@ -1,0 +1,8 @@
+version: 2
+
+sources:
+  - name: raw_credit_data
+    schema: raw_credit_data
+    tables:
+      - name: raw_loans
+        description: "Préstamos en crudo cargados por COPY desde df_completo_cr.csv. Todo TEXT salvo loan_id."

@@ -1,0 +1,895 @@
+# PIPELINE DEFINITION
+# Name: tfm-training
+# Description: Entrena y registra un modelo LightGBM desde BigQuery (dataset-agnostic)
+# Inputs:
+#    bq_dataset: str
+#    bq_table: str
+#    cat_cols_json: str
+#    config_json: str
+#    dataset_name: str
+#    inherit_champion_params: bool
+#    learning_rate: float
+#    min_auc_threshold: float
+#    model_display_name: str
+#    n_estimators: int
+#    num_leaves: int
+#    pipeline_root: str
+#    project_id: str
+#    random_state: int
+#    reference_gcs_uri: str
+#    region: str
+#    serving_container: str
+#    sim_fraction: float
+#    target_col: str
+#    test_fraction: float
+components:
+  comp-evaluate-model:
+    executorLabel: exec-evaluate-model
+    inputDefinitions:
+      artifacts:
+        model_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        test_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        min_auc_threshold:
+          parameterType: NUMBER_DOUBLE
+        target_col:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: NUMBER_DOUBLE
+  comp-extract-from-bigquery:
+    executorLabel: exec-extract-from-bigquery
+    inputDefinitions:
+      parameters:
+        bq_dataset:
+          parameterType: STRING
+        bq_table:
+          parameterType: STRING
+        project_id:
+          parameterType: STRING
+        random_state:
+          parameterType: NUMBER_INTEGER
+        sim_fraction:
+          parameterType: NUMBER_DOUBLE
+        target_col:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        simulation_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        train_test_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-preprocess-and-split:
+    executorLabel: exec-preprocess-and-split
+    inputDefinitions:
+      artifacts:
+        train_test_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        cat_cols_json:
+          parameterType: STRING
+        random_state:
+          parameterType: NUMBER_INTEGER
+        target_col:
+          parameterType: STRING
+        test_fraction:
+          parameterType: NUMBER_DOUBLE
+    outputDefinitions:
+      artifacts:
+        preprocessor_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        test_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        train_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-register-model-to-registry:
+    executorLabel: exec-register-model-to-registry
+    inputDefinitions:
+      artifacts:
+        metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+        model_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        preprocessor_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        min_auc_threshold:
+          parameterType: NUMBER_DOUBLE
+        model_display_name:
+          parameterType: STRING
+        project_id:
+          parameterType: STRING
+        region:
+          parameterType: STRING
+        serving_container_image:
+          parameterType: STRING
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-save-reference-sample:
+    executorLabel: exec-save-reference-sample
+    inputDefinitions:
+      artifacts:
+        train_test_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        project_id:
+          parameterType: STRING
+        random_state:
+          defaultValue: 42.0
+          isOptional: true
+          parameterType: NUMBER_INTEGER
+        reference_gcs_uri:
+          parameterType: STRING
+        sample_size:
+          defaultValue: 20000.0
+          isOptional: true
+          parameterType: NUMBER_INTEGER
+  comp-train-lightgbm:
+    executorLabel: exec-train-lightgbm
+    inputDefinitions:
+      artifacts:
+        train_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        config_json:
+          parameterType: STRING
+        inherit_champion_params:
+          parameterType: BOOLEAN
+        learning_rate:
+          parameterType: NUMBER_DOUBLE
+        model_display_name:
+          parameterType: STRING
+        n_estimators:
+          parameterType: NUMBER_INTEGER
+        num_leaves:
+          parameterType: NUMBER_INTEGER
+        project_id:
+          parameterType: STRING
+        random_state:
+          parameterType: NUMBER_INTEGER
+        region:
+          parameterType: STRING
+        target_col:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        model_artifact:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-evaluate-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - evaluate_model
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'lightgbm>=4.4'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef evaluate_model(\n    test_data: Input[Dataset],\n    model_artifact:\
+          \ Input[Model],\n    target_col: str,\n    min_auc_threshold: float,\n \
+          \   metrics: Output[Metrics],\n) -> float:\n    \"\"\"\n    Eval\xFAa el\
+          \ modelo sobre el test set.\n    Devuelve el ROC-AUC para que el paso condicional\
+          \ de registro decida\n    si el modelo merece subir al Model Registry.\n\
+          \    \"\"\"\n    import pandas as pd\n    import joblib\n    import numpy\
+          \ as np\n    from pathlib import Path\n    from sklearn.metrics import roc_auc_score,\
+          \ average_precision_score, roc_curve\n\n    df = pd.read_parquet(test_data.path)\n\
+          \    X  = df.drop(columns=[target_col]).values\n    y  = df[target_col].values\n\
+          \n    model = joblib.load(Path(model_artifact.path) / \"model.pkl\")\n \
+          \   y_proba = model.predict_proba(X)[:, 1]\n\n    auc  = roc_auc_score(y,\
+          \ y_proba)\n    ap   = average_precision_score(y, y_proba)\n    gini = 2\
+          \ * auc - 1\n\n    # Umbral \xF3ptimo por Youden's J\n    fpr, tpr, thresholds\
+          \ = roc_curve(y, y_proba)\n    j_idx   = np.argmax(tpr - fpr)\n    opt_thr\
+          \ = float(thresholds[j_idx])\n\n    print(f\"ROC-AUC: {auc:.4f}  |  AP:\
+          \ {ap:.4f}  |  Gini: {gini:.4f}  |  Umbral: {opt_thr:.4f}\")\n\n    metrics.log_metric(\"\
+          roc_auc\", auc)\n    metrics.log_metric(\"average_precision\", ap)\n   \
+          \ metrics.log_metric(\"gini\", gini)\n    metrics.log_metric(\"optimal_threshold\"\
+          , opt_thr)\n    metrics.log_metric(\"passes_threshold\", int(auc >= min_auc_threshold))\n\
+          \n    # Persistir umbral en el directorio del modelo para que register_model\
+          \ lo lea\n    import json\n    thr_path = Path(model_artifact.path) / \"\
+          optimal_threshold.json\"\n    thr_path.write_text(json.dumps({\"lgbm\":\
+          \ opt_thr}))\n\n    return auc\n\n"
+        image: python:3.10
+    exec-extract-from-bigquery:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - extract_from_bigquery
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'google-cloud-bigquery[pandas]>=3.20'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef extract_from_bigquery(\n    project_id: str,\n    bq_dataset:\
+          \ str,\n    bq_table: str,\n    target_col: str,\n    sim_fraction: float,\n\
+          \    random_state: int,\n    train_test_data: Output[Dataset],\n    simulation_data:\
+          \ Output[Dataset],\n) -> None:\n    \"\"\"\n    Lee la tabla dbt-limpia\
+          \ de BigQuery y separa el conjunto de simulaci\xF3n (20%)\n    del conjunto\
+          \ train+test (80%). La separaci\xF3n es aleatoria y estratificada\n    para\
+          \ mantener la misma tasa de default en ambas particiones.\n    Exporta dos\
+          \ artefactos Parquet al artefact store de Vertex AI.\n    \"\"\"\n    from\
+          \ google.cloud import bigquery\n    import pandas as pd\n    from sklearn.model_selection\
+          \ import train_test_split\n\n    client = bigquery.Client(project=project_id)\n\
+          \    query = f\"SELECT * FROM `{project_id}.{bq_dataset}.{bq_table}`\"\n\
+          \    print(f\"Ejecutando query: {query}\")\n    df = client.query(query).to_dataframe()\n\
+          \    print(f\"Filas cargadas: {len(df):,}\")\n\n    df_traintest, df_sim\
+          \ = train_test_split(\n        df,\n        test_size=sim_fraction,\n  \
+          \      stratify=df[target_col],\n        random_state=random_state,\n  \
+          \  )\n\n    df_traintest.to_parquet(train_test_data.path, index=False)\n\
+          \    df_sim.to_parquet(simulation_data.path, index=False)\n\n    print(f\"\
+          Train+Test: {len(df_traintest):,} filas\")\n    print(f\"Simulaci\xF3n:\
+          \ {len(df_sim):,} filas \u2014 exportado para monitorizaci\xF3n\")\n\n"
+        image: python:3.10
+        resources:
+          cpuLimit: 4.0
+          memoryLimit: 32.0
+          resourceCpuLimit: '4'
+          resourceMemoryLimit: 32G
+    exec-preprocess-and-split:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - preprocess_and_split
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0'  &&  python3\
+          \ -m pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps'\
+          \ 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\
+          \n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef preprocess_and_split(\n    train_test_data: Input[Dataset],\n\
+          \    target_col: str,\n    cat_cols_json: str,\n    test_fraction: float,\n\
+          \    random_state: int,\n    train_data: Output[Dataset],\n    test_data:\
+          \ Output[Dataset],\n    preprocessor_artifact: Output[Model],\n) -> None:\n\
+          \    \"\"\"\n    Aplica las mismas transformaciones que el notebook de modelado:\n\
+          \      - OrdinalEncoder para categ\xF3ricas (unknown \u2192 -1)\n      -\
+          \ SimpleImputer mediana para num\xE9ricas\n      - SimpleImputer moda para\
+          \ categ\xF3ricas\n    Serializa el preprocesador ajustado como artefacto\
+          \ para reutilizarlo\n    en inferencia y en el endpoint de Vertex AI.\n\
+          \    \"\"\"\n    import json\n    import numpy as np\n    import pandas\
+          \ as pd\n    import joblib\n    from pathlib import Path\n    from sklearn.compose\
+          \ import ColumnTransformer\n    from sklearn.impute import SimpleImputer\n\
+          \    from sklearn.pipeline import Pipeline\n    from sklearn.preprocessing\
+          \ import OrdinalEncoder\n    from sklearn.model_selection import train_test_split\n\
+          \n    df = pd.read_parquet(train_test_data.path)\n\n    # Las categ\xF3\
+          ricas vienen de la config del dataset (cfg.cat_cols), no hardcodeadas.\n\
+          \    # Solo se usan las que existan realmente en la tabla (defensivo frente\
+          \ a esquemas).\n    CAT_COLS = [c for c in json.loads(cat_cols_json) if\
+          \ c in df.columns]\n    NUM_COLS = [c for c in df.columns if c not in CAT_COLS\
+          \ + [target_col]]\n\n    # Algunos ratios derivados contienen inf (divisi\xF3\
+          n por cero). El SimpleImputer\n    # mediana rechaza inf (\"Input X contains\
+          \ infinity\"), as\xED que lo convertimos a NaN\n    # para que el imputer\
+          \ lo trate como valor faltante. Mismo criterio que el backend.\n    df[NUM_COLS]\
+          \ = df[NUM_COLS].replace([np.inf, -np.inf], np.nan)\n\n    df_train, df_test\
+          \ = train_test_split(\n        df,\n        test_size=test_fraction,\n \
+          \       stratify=df[target_col],\n        random_state=random_state,\n \
+          \   )\n\n    categorical_transformer = Pipeline([\n        (\"imputer\"\
+          , SimpleImputer(strategy=\"most_frequent\")),\n        (\"encoder\", OrdinalEncoder(handle_unknown=\"\
+          use_encoded_value\", unknown_value=-1)),\n    ])\n\n    preprocessor = ColumnTransformer([\n\
+          \        (\"num\", SimpleImputer(strategy=\"median\"), NUM_COLS),\n    \
+          \    (\"cat\", categorical_transformer, CAT_COLS),\n    ], remainder=\"\
+          drop\")\n\n    X_train = preprocessor.fit_transform(df_train[NUM_COLS +\
+          \ CAT_COLS])\n    X_test  = preprocessor.transform(df_test[NUM_COLS + CAT_COLS])\n\
+          \n    # Persistir artefactos\n    out_dir = Path(preprocessor_artifact.path)\n\
+          \    out_dir.mkdir(parents=True, exist_ok=True)\n    joblib.dump(preprocessor,\
+          \ out_dir / \"preprocessor.pkl\")\n    joblib.dump(NUM_COLS + CAT_COLS,\
+          \ out_dir / \"feature_names.pkl\")\n\n    pd.DataFrame(X_train).assign(**{target_col:\
+          \ df_train[target_col].values}).to_parquet(train_data.path, index=False)\n\
+          \    pd.DataFrame(X_test).assign(**{target_col: df_test[target_col].values}).to_parquet(test_data.path,\
+          \ index=False)\n\n    print(f\"Train: {len(df_train):,}  |  Test: {len(df_test):,}\"\
+          )\n    print(f\"Features: {len(NUM_COLS)} num\xE9ricas + {len(CAT_COLS)}\
+          \ categ\xF3ricas\")\n\n"
+        image: python:3.10
+        resources:
+          cpuLimit: 4.0
+          memoryLimit: 32.0
+          resourceCpuLimit: '4'
+          resourceMemoryLimit: 32G
+    exec-register-model-to-registry:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - register_model_to_registry
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'google-cloud-aiplatform>=1.60'\
+          \ 'lightgbm>=4.4' 'google-cloud-storage>=2.16'  &&  python3 -m pip install\
+          \ --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef register_model_to_registry(\n    model_artifact: Input[Model],\n\
+          \    preprocessor_artifact: Input[Model],\n    metrics: Input[Metrics],\n\
+          \    project_id: str,\n    region: str,\n    model_display_name: str,\n\
+          \    serving_container_image: str,\n    min_auc_threshold: float,\n) ->\
+          \ str:\n    \"\"\"\n    Sube el modelo al Vertex AI Model Registry si supera\
+          \ el umbral de AUC.\n    Copia el preprocessor al directorio del modelo\
+          \ para que el Cloud Run backend\n    pueda descargar ambos artefactos desde\
+          \ un \xFAnico artifact_uri.\n    Gestiona versiones mediante aliases:\n\
+          \      - 'challenger': toda versi\xF3n reci\xE9n subida\n      - 'champion':\
+          \   se asigna manualmente (o autom\xE1ticamente si es el primero)\n\n  \
+          \  Devuelve el resource_name del modelo registrado, o cadena vac\xEDa si\
+          \ no pasa el umbral.\n    \"\"\"\n    import json\n    import shutil\n \
+          \   from pathlib import Path\n    from google.cloud import aiplatform\n\n\
+          \    auc = metrics.metadata.get(\"roc_auc\", 0.0)\n    if auc < min_auc_threshold:\n\
+          \        print(f\"AUC {auc:.4f} < umbral {min_auc_threshold}. Modelo NO\
+          \ registrado.\")\n        return \"\"\n\n    aiplatform.init(project=project_id,\
+          \ location=region)\n\n    model_dir  = Path(model_artifact.path)\n    preproc_dir\
+          \ = Path(preprocessor_artifact.path)\n\n    # Copiar preprocessor al directorio\
+          \ del modelo para que ambos queden bajo artifact_uri\n    for fname in [\"\
+          preprocessor.pkl\", \"feature_names.pkl\"]:\n        src = preproc_dir /\
+          \ fname\n        if src.exists():\n            shutil.copy2(src, model_dir\
+          \ / fname)\n            print(f\"Copiado {fname} \u2192 artifact dir del\
+          \ modelo\")\n        else:\n            print(f\"[WARN] {fname} no encontrado\
+          \ en preprocessor_artifact\")\n\n    opt_thr_path = model_dir / \"optimal_threshold.json\"\
+          \n    opt_thr = json.loads(opt_thr_path.read_text()) if opt_thr_path.exists()\
+          \ else {\"lgbm\": 0.5}\n\n    # Labels con m\xE9tricas \u2014 visibles en\
+          \ la UI de Vertex AI\n    labels = {\n        \"roc_auc\":   str(round(auc,\
+          \ 4)).replace(\".\", \"_\"),\n        \"threshold\": str(round(opt_thr[\"\
+          lgbm\"], 4)).replace(\".\", \"_\"),\n    }\n\n    # Versionado: para que\
+          \ cada reentrenamiento cree una NUEVA VERSI\xD3N (v2, v3\u2026)\n    # del\
+          \ mismo modelo en lugar de un recurso nuevo, hay que pasar parent_model.\n\
+          \    # Tomamos como ra\xEDz del linaje el modelo que tenga el alias 'champion'\n\
+          \    # (robusto a recursos hu\xE9rfanos de runs anteriores); si no hay,\
+          \ el primero\n    # que exista; si no existe ninguno, parent=None \u2192\
+          \ se crea el modelo inicial.\n    existing = aiplatform.Model.list(\n  \
+          \      filter=f'display_name=\"{model_display_name}\"',\n        project=project_id,\n\
+          \        location=region,\n    )\n    parent_model = None\n    if existing:\n\
+          \        champ = next((m for m in existing if \"champion\" in (m.version_aliases\
+          \ or [])), None)\n        parent_model = (champ or existing[0]).resource_name.split(\"\
+          @\")[0]\n        print(f\"Subiendo como nueva versi\xF3n de: {parent_model}\"\
+          )\n\n    model = aiplatform.Model.upload(\n        display_name=model_display_name,\n\
+          \        parent_model=parent_model,               # None \u2192 crea modelo\
+          \ nuevo; resource_name \u2192 nueva versi\xF3n\n        artifact_uri=model_artifact.path,\
+          \        # GCS path al directorio del modelo\n        serving_container_image_uri=serving_container_image,\n\
+          \        serving_container_environment_variables={\n            \"OPTIMAL_THRESHOLD\"\
+          : str(opt_thr[\"lgbm\"]),\n        },\n        labels=labels,\n        sync=True,\n\
+          \    )\n\n    print(f\"Modelo registrado: {model.resource_name}\")\n   \
+          \ print(f\"  Versi\xF3n:  {model.version_id}\")\n    print(f\"  AUC:   \
+          \   {auc:.4f}\")\n    print(f\"  Umbral:   {opt_thr['lgbm']:.4f}\")\n  \
+          \  # Gesti\xF3n de aliases v\xEDa ModelRegistry: la API correcta vive en\n\
+          \    # model.versioning_registry, NO en el objeto Model (que no tiene add_version_aliases).\n\
+          \    registry = model.versioning_registry\n    registry.add_version_aliases(new_aliases=[\"\
+          challenger\"], version=model.version_id)\n    print(\"  Alias asignado:\
+          \ 'challenger'  (promueve a 'champion' tras validaci\xF3n manual)\")\n\n\
+          \    # Si todav\xEDa no existe ning\xFAn champion, promover esta versi\xF3\
+          n autom\xE1ticamente.\n    # IMPORTANTE: enumerar TODAS las versiones con\
+          \ registry.list_versions(); usar\n    # aiplatform.Model.list() solo devuelve\
+          \ la versi\xF3n por defecto y no \"ver\xEDa\" el\n    # champion en una\
+          \ versi\xF3n antigua \u2192 re-promover\xEDa el challenger por error.\n\
+          \    versions = registry.list_versions()\n    has_champion = any(\"champion\"\
+          \ in (v.version_aliases or []) for v in versions)\n    if not has_champion:\n\
+          \        registry.add_version_aliases(new_aliases=[\"champion\"], version=model.version_id)\n\
+          \        print(\"  Sin champion previo \u2192 alias 'champion' asignado\
+          \ autom\xE1ticamente\")\n    else:\n        print(\"  Ya existe un champion\
+          \ \u2192 esta versi\xF3n queda solo como 'challenger' \"\n             \
+          \ \"(promoci\xF3n = decisi\xF3n manual)\")\n\n    return model.resource_name\n\
+          \n"
+        image: python:3.10
+    exec-save-reference-sample:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - save_reference_sample
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'google-cloud-storage>=2.16'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef save_reference_sample(\n    train_test_data: Input[Dataset],\n\
+          \    project_id: str,\n    reference_gcs_uri: str,    # gs://.../reference_sample.parquet\n\
+          \    sample_size: int = 20_000,\n    random_state: int = 42,\n) -> None:\n\
+          \    \"\"\"\n    Guarda una muestra estratificada del set de entrenamiento\
+          \ en GCS.\n    El pipeline de monitorizaci\xF3n la usa como distribuci\xF3\
+          n de referencia\n    para comparar con los nuevos datos de producci\xF3\
+          n en Evidently.\n    Se guarda ANTES del preprocesamiento para que Evidently\
+          \ vea los\n    valores originales (no los codificados).\n    \"\"\"\n  \
+          \  import io\n    import pandas as pd\n    from google.cloud import storage\n\
+          \n    df = pd.read_parquet(train_test_data.path)\n\n    # Muestra estratificada\
+          \ si el df es grande; muestra completa si es peque\xF1o\n    n = min(sample_size,\
+          \ len(df))\n    sample = df.sample(n=n, random_state=random_state)\n\n \
+          \   buf = io.BytesIO()\n    sample.to_parquet(buf, index=False)\n    buf.seek(0)\n\
+          \n    bkt_name, blob_path = reference_gcs_uri.replace(\"gs://\", \"\").split(\"\
+          /\", 1)\n    storage.Client(project=project_id).bucket(bkt_name).blob(blob_path).upload_from_file(\n\
+          \        buf, content_type=\"application/octet-stream\"\n    )\n    print(f\"\
+          Muestra de referencia ({n:,} filas) guardada \u2192 {reference_gcs_uri}\"\
+          )\n\n"
+        image: python:3.10
+    exec-train-lightgbm:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_lightgbm
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn~=1.3.2'\
+          \ 'numpy<2.0' 'pandas>=2.0,<2.3' 'joblib>=1.3' 'pyarrow>=15.0' 'lightgbm>=4.4'\
+          \ 'optuna>=3.6' 'google-cloud-aiplatform>=1.60' 'google-cloud-storage>=2.16'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_lightgbm(\n    train_data: Input[Dataset],\n    target_col:\
+          \ str,\n    # Valores de referencia: usados como fallback cuando no hay\
+          \ champion\n    n_estimators: int,\n    learning_rate: float,\n    num_leaves:\
+          \ int,\n    random_state: int,\n    # Estrategia B\n    inherit_champion_params:\
+          \ bool,\n    model_display_name: str,\n    project_id: str,\n    region:\
+          \ str,\n    config_json: str,\n    model_artifact: Output[Model],\n) ->\
+          \ None:\n    \"\"\"\n    Entrena LightGBM con Estrategia B de hiperpar\xE1\
+          metros:\n\n    inherit_champion_params=True  \u2192 retrain urgente (drift\
+          \ detectado):\n        Lee los par\xE1metros del modelo champion en Vertex\
+          \ AI Model Registry.\n        Si no existe champion, usa los valores de\
+          \ referencia de la config.\n        Tiempo estimado: 30-60 min.\n\n    inherit_champion_params=False\
+          \ \u2192 retrain peri\xF3dico planificado:\n        B\xFAsqueda Bayesiana\
+          \ completa con Optuna TPE sobre el espacio definido\n        en HPSearchSpace.\
+          \ Tiempo estimado: 1-2 h seg\xFAn n_trials.\n\n    En ambos casos guarda\
+          \ lgbm_params.json en el artifact dir para que\n    el siguiente retrain\
+          \ pueda leer los par\xE1metros usados.\n    \"\"\"\n    import json\n  \
+          \  import pandas as pd\n    import joblib\n    import lightgbm as lgb\n\
+          \    from pathlib import Path\n    from sklearn.model_selection import train_test_split\n\
+          \    from sklearn.metrics import roc_auc_score\n\n    df = pd.read_parquet(train_data.path)\n\
+          \    X_all = df.drop(columns=[target_col]).values\n    y_all = df[target_col].values\n\
+          \n    neg = (y_all == 0).sum()\n    pos = (y_all == 1).sum()\n    scale_pos_weight\
+          \ = neg / pos\n    print(f\"Distribuci\xF3n: {neg:,} negativos / {pos:,}\
+          \ positivos  (spw={scale_pos_weight:.2f})\")\n\n    X_tr, X_val, y_tr, y_val\
+          \ = train_test_split(\n        X_all, y_all, test_size=0.15, stratify=y_all,\
+          \ random_state=random_state\n    )\n\n    # \u2500\u2500 Resoluci\xF3n de\
+          \ hiperpar\xE1metros \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n    res_n_est  = n_estimators\n\
+          \    res_lr     = learning_rate\n    res_leaves = num_leaves\n    res_mcs\
+          \    = 50\n    param_source = \"config_fallback\"\n\n    if inherit_champion_params:\n\
+          \        # Intentar heredar params del champion en Model Registry\n    \
+          \    try:\n            from google.cloud import aiplatform, storage as gcs_storage\n\
+          \            aiplatform.init(project=project_id, location=region)\n    \
+          \        all_versions = aiplatform.Model.list(\n                filter=f'display_name=\"\
+          {model_display_name}\"',\n                project=project_id,\n        \
+          \        location=region,\n            )\n            champion = None\n\
+          \            for m in all_versions:\n                if \"champion\" in\
+          \ (m.version_aliases or []):\n                    champion = m\n       \
+          \             break\n\n            if champion is not None:\n          \
+          \      artifact_uri = champion.artifact_uri   # gs://bucket/prefix\n   \
+          \             bucket_name, blob_prefix = artifact_uri.replace(\"gs://\"\
+          , \"\").split(\"/\", 1)\n                params_blob = (\n             \
+          \       gcs_storage.Client(project=project_id)\n                    .bucket(bucket_name)\n\
+          \                    .blob(f\"{blob_prefix}/lgbm_params.json\")\n      \
+          \          )\n                if params_blob.exists():\n               \
+          \     saved = json.loads(params_blob.download_as_text())\n             \
+          \       res_n_est  = saved[\"n_estimators\"]\n                    res_lr\
+          \     = saved[\"learning_rate\"]\n                    res_leaves = saved[\"\
+          num_leaves\"]\n                    res_mcs    = saved.get(\"min_child_samples\"\
+          , 50)\n                    param_source = \"champion\"\n               \
+          \     print(f\"[INHERIT] Params del champion '{model_display_name}':\")\n\
+          \                    print(f\"  n_estimators={res_n_est}, lr={res_lr:.4f},\
+          \ \"\n                          f\"num_leaves={res_leaves}, min_child_samples={res_mcs}\"\
+          )\n                else:\n                    print(\"[INHERIT] Champion\
+          \ existe pero sin lgbm_params.json \u2192 usando config\")\n           \
+          \ else:\n                print(f\"[INHERIT] Sin champion para '{model_display_name}'\
+          \ \u2192 usando config\")\n        except Exception as exc:\n          \
+          \  print(f\"[INHERIT] Error leyendo champion ({exc}) \u2192 usando config\"\
+          )\n\n    else:\n        # B\xFAsqueda Bayesiana completa con Optuna TPE\n\
+          \        import optuna\n        optuna.logging.set_verbosity(optuna.logging.WARNING)\n\
+          \n        hp = json.loads(config_json).get(\"hp_search\", {})\n        n_trials\
+          \  = hp.get(\"n_trials\", 30)\n        n_est_min = hp.get(\"n_estimators_min\"\
+          , 200)\n        n_est_max = hp.get(\"n_estimators_max\", 1500)\n       \
+          \ lr_min    = hp.get(\"learning_rate_min\", 0.01)\n        lr_max    = hp.get(\"\
+          learning_rate_max\", 0.30)\n        nl_min    = hp.get(\"num_leaves_min\"\
+          , 20)\n        nl_max    = hp.get(\"num_leaves_max\", 200)\n        mcs_min\
+          \   = hp.get(\"min_child_samples_min\", 20)\n        mcs_max   = hp.get(\"\
+          min_child_samples_max\", 200)\n\n        print(f\"[HP SEARCH] B\xFAsqueda\
+          \ Optuna TPE: {n_trials} trials\")\n\n        def objective(trial):\n  \
+          \          mdl = lgb.LGBMClassifier(\n                n_estimators     \
+          \ = trial.suggest_int(\"n_estimators\", n_est_min, n_est_max),\n       \
+          \         learning_rate     = trial.suggest_float(\"learning_rate\", lr_min,\
+          \ lr_max, log=True),\n                num_leaves        = trial.suggest_int(\"\
+          num_leaves\", nl_min, nl_max),\n                min_child_samples = trial.suggest_int(\"\
+          min_child_samples\", mcs_min, mcs_max),\n                subsample     \
+          \    = 0.8,\n                colsample_bytree  = 0.8,\n                scale_pos_weight\
+          \  = scale_pos_weight,\n                random_state      = random_state,\n\
+          \                n_jobs            = -1,\n                verbose      \
+          \     = -1,\n            )\n            mdl.fit(\n                X_tr,\
+          \ y_tr,\n                eval_set=[(X_val, y_val)],\n                callbacks=[lgb.early_stopping(50,\
+          \ verbose=False)],\n            )\n            return roc_auc_score(y_val,\
+          \ mdl.predict_proba(X_val)[:, 1])\n\n        study = optuna.create_study(\n\
+          \            direction=\"maximize\",\n            sampler=optuna.samplers.TPESampler(seed=random_state),\n\
+          \        )\n        study.optimize(objective, n_trials=n_trials, show_progress_bar=False)\n\
+          \n        best = study.best_params\n        res_n_est  = best[\"n_estimators\"\
+          ]\n        res_lr     = best[\"learning_rate\"]\n        res_leaves = best[\"\
+          num_leaves\"]\n        res_mcs    = best[\"min_child_samples\"]\n      \
+          \  param_source = f\"optuna_auc_{study.best_value:.4f}_{n_trials}trials\"\
+          \n\n        print(f\"[HP SEARCH] Mejor AUC={study.best_value:.4f}\")\n \
+          \       print(f\"  n_estimators={res_n_est}, lr={res_lr:.4f}, \"\n     \
+          \         f\"num_leaves={res_leaves}, min_child_samples={res_mcs}\")\n\n\
+          \    # \u2500\u2500 Entrenamiento final \u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n    print(f\"\\\
+          n[TRAIN] Fuente de params: {param_source}\")\n    model = lgb.LGBMClassifier(\n\
+          \        n_estimators      = res_n_est,\n        learning_rate     = res_lr,\n\
+          \        num_leaves        = res_leaves,\n        min_child_samples = res_mcs,\n\
+          \        subsample         = 0.8,\n        colsample_bytree  = 0.8,\n  \
+          \      scale_pos_weight  = scale_pos_weight,\n        random_state     \
+          \ = random_state,\n        n_jobs            = -1,\n        verbose    \
+          \       = -1,\n    )\n    model.fit(\n        X_tr, y_tr,\n        eval_set=[(X_val,\
+          \ y_val)],\n        callbacks=[\n            lgb.early_stopping(stopping_rounds=50,\
+          \ verbose=False),\n            lgb.log_evaluation(period=100),\n       \
+          \ ],\n    )\n    print(f\"\xC1rboles entrenados: {model.best_iteration_}\"\
+          )\n\n    # \u2500\u2500 Persistir artefactos \u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+          \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n    out_dir = Path(model_artifact.path)\n\
+          \    out_dir.mkdir(parents=True, exist_ok=True)\n    joblib.dump(model,\
+          \ out_dir / \"model.pkl\")\n\n    # Guardar los params resueltos para que\
+          \ el pr\xF3ximo retrain pueda heredarlos\n    resolved_params = {\n    \
+          \    \"n_estimators\":      res_n_est,\n        \"learning_rate\":     res_lr,\n\
+          \        \"num_leaves\":        res_leaves,\n        \"min_child_samples\"\
+          : res_mcs,\n        \"param_source\":      param_source,\n    }\n    (out_dir\
+          \ / \"lgbm_params.json\").write_text(json.dumps(resolved_params, indent=2))\n\
+          \    print(f\"Params guardados en artifact dir para herencia futura\")\n\
+          \n"
+        image: python:3.10
+        resources:
+          cpuLimit: 8.0
+          memoryLimit: 32.0
+          resourceCpuLimit: '8'
+          resourceMemoryLimit: 32G
+pipelineInfo:
+  description: Entrena y registra un modelo LightGBM desde BigQuery (dataset-agnostic)
+  name: tfm-training
+root:
+  dag:
+    tasks:
+      evaluate-model:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-evaluate-model
+        dependentTasks:
+        - preprocess-and-split
+        - train-lightgbm
+        inputs:
+          artifacts:
+            model_artifact:
+              taskOutputArtifact:
+                outputArtifactKey: model_artifact
+                producerTask: train-lightgbm
+            test_data:
+              taskOutputArtifact:
+                outputArtifactKey: test_data
+                producerTask: preprocess-and-split
+          parameters:
+            min_auc_threshold:
+              componentInputParameter: min_auc_threshold
+            target_col:
+              componentInputParameter: target_col
+        taskInfo:
+          name: evaluate-model
+      extract-from-bigquery:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-extract-from-bigquery
+        inputs:
+          parameters:
+            bq_dataset:
+              componentInputParameter: bq_dataset
+            bq_table:
+              componentInputParameter: bq_table
+            project_id:
+              componentInputParameter: project_id
+            random_state:
+              componentInputParameter: random_state
+            sim_fraction:
+              componentInputParameter: sim_fraction
+            target_col:
+              componentInputParameter: target_col
+        taskInfo:
+          name: extract-from-bigquery
+      preprocess-and-split:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-preprocess-and-split
+        dependentTasks:
+        - extract-from-bigquery
+        inputs:
+          artifacts:
+            train_test_data:
+              taskOutputArtifact:
+                outputArtifactKey: train_test_data
+                producerTask: extract-from-bigquery
+          parameters:
+            cat_cols_json:
+              componentInputParameter: cat_cols_json
+            random_state:
+              componentInputParameter: random_state
+            target_col:
+              componentInputParameter: target_col
+            test_fraction:
+              componentInputParameter: test_fraction
+        taskInfo:
+          name: preprocess-and-split
+      register-model-to-registry:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-register-model-to-registry
+        dependentTasks:
+        - evaluate-model
+        - preprocess-and-split
+        - save-reference-sample
+        - train-lightgbm
+        inputs:
+          artifacts:
+            metrics:
+              taskOutputArtifact:
+                outputArtifactKey: metrics
+                producerTask: evaluate-model
+            model_artifact:
+              taskOutputArtifact:
+                outputArtifactKey: model_artifact
+                producerTask: train-lightgbm
+            preprocessor_artifact:
+              taskOutputArtifact:
+                outputArtifactKey: preprocessor_artifact
+                producerTask: preprocess-and-split
+          parameters:
+            min_auc_threshold:
+              componentInputParameter: min_auc_threshold
+            model_display_name:
+              componentInputParameter: model_display_name
+            project_id:
+              componentInputParameter: project_id
+            region:
+              componentInputParameter: region
+            serving_container_image:
+              componentInputParameter: serving_container
+        taskInfo:
+          name: register-model-to-registry
+      save-reference-sample:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-save-reference-sample
+        dependentTasks:
+        - extract-from-bigquery
+        inputs:
+          artifacts:
+            train_test_data:
+              taskOutputArtifact:
+                outputArtifactKey: train_test_data
+                producerTask: extract-from-bigquery
+          parameters:
+            project_id:
+              componentInputParameter: project_id
+            random_state:
+              componentInputParameter: random_state
+            reference_gcs_uri:
+              componentInputParameter: reference_gcs_uri
+            sample_size:
+              runtimeValue:
+                constant: 20000.0
+        taskInfo:
+          name: save-reference-sample
+      train-lightgbm:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-lightgbm
+        dependentTasks:
+        - preprocess-and-split
+        inputs:
+          artifacts:
+            train_data:
+              taskOutputArtifact:
+                outputArtifactKey: train_data
+                producerTask: preprocess-and-split
+          parameters:
+            config_json:
+              componentInputParameter: config_json
+            inherit_champion_params:
+              componentInputParameter: inherit_champion_params
+            learning_rate:
+              componentInputParameter: learning_rate
+            model_display_name:
+              componentInputParameter: model_display_name
+            n_estimators:
+              componentInputParameter: n_estimators
+            num_leaves:
+              componentInputParameter: num_leaves
+            project_id:
+              componentInputParameter: project_id
+            random_state:
+              componentInputParameter: random_state
+            region:
+              componentInputParameter: region
+            target_col:
+              componentInputParameter: target_col
+        taskInfo:
+          name: train-lightgbm
+  inputDefinitions:
+    parameters:
+      bq_dataset:
+        parameterType: STRING
+      bq_table:
+        parameterType: STRING
+      cat_cols_json:
+        parameterType: STRING
+      config_json:
+        parameterType: STRING
+      dataset_name:
+        parameterType: STRING
+      inherit_champion_params:
+        parameterType: BOOLEAN
+      learning_rate:
+        parameterType: NUMBER_DOUBLE
+      min_auc_threshold:
+        parameterType: NUMBER_DOUBLE
+      model_display_name:
+        parameterType: STRING
+      n_estimators:
+        parameterType: NUMBER_INTEGER
+      num_leaves:
+        parameterType: NUMBER_INTEGER
+      pipeline_root:
+        parameterType: STRING
+      project_id:
+        parameterType: STRING
+      random_state:
+        parameterType: NUMBER_INTEGER
+      reference_gcs_uri:
+        parameterType: STRING
+      region:
+        parameterType: STRING
+      serving_container:
+        parameterType: STRING
+      sim_fraction:
+        parameterType: NUMBER_DOUBLE
+      target_col:
+        parameterType: STRING
+      test_fraction:
+        parameterType: NUMBER_DOUBLE
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.16.1
