@@ -25,6 +25,9 @@ mlops/artifacts/
 
 # Vertex AI pipeline compiled YAML (generated)
 mlops/pipelines/*.yaml
+# ...also when compiled from the repo root (CI / `--compile-only` write here)
+/training_pipeline.yaml
+/monitoring_pipeline.yaml
 
 # Jupyter notebook checkpoints
 **/.ipynb_checkpoints/

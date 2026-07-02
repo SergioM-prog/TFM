@@ -1,78 +1,45 @@
+# Desarrollo local del panel MLOps. Refleja la arquitectura desplegada
+# (frontend + api + ETL); la nube usa las mismas imágenes vía deploy.sh/Terraform.
+#
+#   docker compose up frontend                 # panel en http://localhost:8080
+#   docker compose up api                       # API en http://localhost:8000 (/docs)
+#   docker compose run --rm etl --dataset telco # un ETL puntual (lee GCS, carga BQ)
+#
+# `api` y `etl` van en profiles para que `docker compose up` (sin argumentos)
+# levante solo el frontend. Ambos usan tus credenciales ADC montadas desde
+# GCLOUD_CONFIG_DIR (ver .env.example); la firma keyless de Signed URLs necesita
+# una Service Account, así que en local `/uploads/sign` no puede firmar (en la
+# nube sí, con la SA api-<env>).
+
 services:
-  db:
-    build: data/ingestion/local
-    container_name: postgresdb_container
-    env_file: .env
-    restart: always
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
-    healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    volumes:
-      - db_data:/var/lib/postgresql/data
-
-  data_pipeline:
-    build: data/ingestion
-    container_name: data_pipeline_container
-    env_file: .env
-    depends_on:
-      db:
-        condition: service_healthy
-    volumes:
-     - ./datasets:/app/datasets
-    command: sh -c "python ingest_data.py && python ingest_credit_data.py && python ingest_telco.py && python ingest_paysim.py"
-
-  dbt:
-    build: data/transformation
-    container_name: dbt_container
-    env_file: .env
-    depends_on:
-      data_pipeline:
-        condition: service_completed_successfully
-    command: sh -c "dbt deps && dbt build"
-
-  # Backend FastAPI — inferencia local con artefactos de impagos/artefactos_mlops/
-  # En producción se usa Cloud Run (gcloud builds submit . --config=backend/cloudbuild.yaml)
-  backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    container_name: mlops_backend_container
-    restart: unless-stopped
-    ports:
-      - "8000:8080"
-    environment:
-      - USE_LOCAL_ARTIFACTS=true
-    volumes:
-      - ./impagos/artefactos_mlops:/app/impagos/artefactos_mlops:ro
-
-  # Frontend (panel MLOps). Build multi-stage (Node -> Nginx) que sirve la SPA
-  # de React en el puerto 8080 del host.
+  # Panel MLOps (React -> Nginx). API_BASE_URL vacío => datos mock.
   frontend:
     build: frontend
     container_name: mlops_frontend_container
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-8080}:80"
-    depends_on:
-      - backend
+    environment:
+      - API_BASE_URL=${API_BASE_URL:-}
 
-  # Descarga de datos desde Kaggle. Paso MANUAL/OPCIONAL: no se ejecuta con
-  # `docker compose up` porque los CSV ya están versionados en el repo.
-  # Ejecutar solo cuando quieras refrescar los datos desde la fuente:
-  #   docker compose --profile download run --rm data_download
-  data_download:
-    build: data/ingestion
-    container_name: data_download_container
+  # API FastAPI (firma de subidas + eventos Eventarc). Escucha en 8080.
+  api:
+    build: api
+    container_name: mlops_api_container
+    profiles: ["api"]
     env_file: .env
-    profiles: ["download"]
+    ports:
+      - "${API_PORT:-8000}:8080"
     volumes:
-     - ./datasets:/app/datasets
-    command: python download_data.py
+      - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/root/.config/gcloud:ro
 
-volumes:
-  db_data:
+  # Imagen única del ETL; el dataset se elige por argumento (--dataset ...),
+  # que se añade tras `docker compose run --rm etl`.
+  etl:
+    build: data/ingestion
+    container_name: mlops_etl_container
+    profiles: ["etl"]
+    env_file: .env
+    volumes:
+      - ./datasets:/app/datasets
+      - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/root/.config/gcloud:ro
