@@ -19,12 +19,12 @@ output "etl_jobs" {
   ]
 }
 
-output "frontend_url" {
-  description = "Public URL of the frontend Cloud Run service."
-  value       = module.frontend_service.uri
+output "tfm_frontend_url" {
+  description = "Public URL of the BFF/frontend (real model+drift stack)."
+  value       = module.bff_service.uri
 }
 
-output "api_url" {
-  description = "Public URL of the backend API Cloud Run service."
-  value       = module.api_service.uri
+output "tfm_backend_url" {
+  description = "URL of the private backend (model+drift); only invocable by the BFF SA."
+  value       = module.backend_service.uri
 }

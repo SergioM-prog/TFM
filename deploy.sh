@@ -126,8 +126,8 @@ RAW_BUCKET="${PROJECT_ID}-raw-data-bucket-${ENV}"
 REPO="${APP_NAME}-etl-${ENV}"
 IMAGE_TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/etl:${IMAGE_TAG}"
-FRONTEND_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/frontend:${IMAGE_TAG}"
-API_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/api:${IMAGE_TAG}"
+BACKEND_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/backend:${IMAGE_TAG}"
+BFF_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/bff:${IMAGE_TAG}"
 
 echo ""
 echo "Environment  : $ENV"
@@ -136,8 +136,8 @@ echo "Region       : $REGION"
 echo "State bucket : gs://$STATE_BUCKET"
 echo "Raw bucket   : gs://$RAW_BUCKET"
 echo "ETL image    : $IMAGE_URI"
-echo "Front image  : $FRONTEND_IMAGE_URI"
-echo "API image    : $API_IMAGE_URI"
+echo "Backend img  : $BACKEND_IMAGE_URI"
+echo "BFF image    : $BFF_IMAGE_URI"
 echo ""
 read -p "Continue with this deployment? (yes/no): " CONFIRM
 [ "$CONFIRM" = "yes" ] || { echo "Cancelled."; exit 1; }
@@ -209,14 +209,19 @@ gcloud builds submit data/ingestion \
   --tag "$IMAGE_URI" \
   --project "$PROJECT_ID"
 echo "Pushed $IMAGE_URI"
-gcloud builds submit frontend \
-  --tag "$FRONTEND_IMAGE_URI" \
+# Backend (tfm-backend): contexto = raíz, Dockerfile en backend/. Build+push;
+# el despliegue a Cloud Run lo hace Terraform.
+gcloud builds submit . \
+  --config=backend/cloudbuild.yaml \
+  --substitutions=_IMAGE="$BACKEND_IMAGE_URI" \
   --project "$PROJECT_ID"
-echo "Pushed $FRONTEND_IMAGE_URI"
-gcloud builds submit api \
-  --tag "$API_IMAGE_URI" \
+echo "Pushed $BACKEND_IMAGE_URI"
+# Frontend + BFF (tfm-frontend): el SPA se compila dentro de bff/Dockerfile.
+gcloud builds submit . \
+  --config=bff/cloudbuild.yaml \
+  --substitutions=_IMAGE="$BFF_IMAGE_URI" \
   --project "$PROJECT_ID"
-echo "Pushed $API_IMAGE_URI"
+echo "Pushed $BFF_IMAGE_URI"
 
 # =============================================================================
 # PHASE 4 — Upload source CSVs from datasets/ to the raw bucket (idempotent)
@@ -249,21 +254,22 @@ echo "Source upload complete."
 echo ""
 echo ">>> PHASE 5: BigQuery datasets/tables and Cloud Run Jobs..."
 cat > "infra/terraform/envs/$ENV/01_data/terraform.tfvars" <<EOF
-project_id         = "$PROJECT_ID"
-region             = "$REGION"
-environment        = "$ENV"
-app_name           = "$APP_NAME"
-image_uri          = "$IMAGE_URI"
-frontend_image_uri = "$FRONTEND_IMAGE_URI"
-api_image_uri      = "$API_IMAGE_URI"
+project_id        = "$PROJECT_ID"
+region            = "$REGION"
+environment       = "$ENV"
+app_name          = "$APP_NAME"
+image_uri         = "$IMAGE_URI"
+backend_image_uri = "$BACKEND_IMAGE_URI"
+bff_image_uri     = "$BFF_IMAGE_URI"
 EOF
+# NOTA (solo la 1ª vez en un entorno ya desplegado a mano): tfm-backend y
+# tfm-frontend ya existen; adóptalos en el estado con `terraform import` antes
+# del primer apply para que Terraform no intente recrearlos.
 apply_layer 01_data
 
 # Surface the frontend and API URLs.
-FRONTEND_URL=$(terraform -chdir="infra/terraform/envs/$ENV/01_data" output -raw frontend_url 2>/dev/null || true)
-[ -n "$FRONTEND_URL" ] && echo "Frontend deployed at: $FRONTEND_URL"
-API_URL=$(terraform -chdir="infra/terraform/envs/$ENV/01_data" output -raw api_url 2>/dev/null || true)
-[ -n "$API_URL" ] && echo "API deployed at: $API_URL"
+FRONTEND_URL=$(terraform -chdir="infra/terraform/envs/$ENV/01_data" output -raw tfm_frontend_url 2>/dev/null || true)
+[ -n "$FRONTEND_URL" ] && echo "Frontend (BFF) deployed at: $FRONTEND_URL"
 
 # =============================================================================
 # PHASE 6 — Execute the ETL jobs (optional)

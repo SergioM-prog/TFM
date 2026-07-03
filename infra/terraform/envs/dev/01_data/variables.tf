@@ -33,12 +33,12 @@ variable "image_uri" {
   description = "Full ETL container image URI (incl. tag), built and pushed by deploy.sh."
 }
 
-variable "frontend_image_uri" {
+variable "backend_image_uri" {
   type        = string
-  description = "Full frontend container image URI (incl. tag), built and pushed by deploy.sh."
+  description = "Full tfm-backend (modelo/drift) container image URI (incl. tag), built and pushed by deploy.sh."
 }
 
-variable "api_image_uri" {
+variable "bff_image_uri" {
   type        = string
-  description = "Full backend API container image URI (incl. tag), built and pushed by deploy.sh."
+  description = "Full tfm-frontend/BFF container image URI (incl. tag), built and pushed by deploy.sh."
 }
