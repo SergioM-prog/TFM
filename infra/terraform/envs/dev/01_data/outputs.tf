@@ -19,6 +19,16 @@ output "etl_jobs" {
   ]
 }
 
+output "frontend_url" {
+  description = "[heredado] Public URL of the frontend-<env> Cloud Run service."
+  value       = module.frontend_service.uri
+}
+
+output "api_url" {
+  description = "[heredado] Public URL of the api-<env> Cloud Run service."
+  value       = module.api_service.uri
+}
+
 output "tfm_frontend_url" {
   description = "Public URL of the BFF/frontend (real model+drift stack)."
   value       = module.bff_service.uri

@@ -33,6 +33,16 @@ variable "image_uri" {
   description = "Full ETL container image URI (incl. tag), built and pushed by deploy.sh."
 }
 
+variable "frontend_image_uri" {
+  type        = string
+  description = "[heredado api/frontend] Frontend nginx container image URI. Se retira tras validar tfm-frontend."
+}
+
+variable "api_image_uri" {
+  type        = string
+  description = "[heredado api/frontend] API container image URI. Se retira tras validar tfm-backend."
+}
+
 variable "backend_image_uri" {
   type        = string
   description = "Full tfm-backend (modelo/drift) container image URI (incl. tag), built and pushed by deploy.sh."

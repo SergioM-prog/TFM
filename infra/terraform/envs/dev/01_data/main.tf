@@ -6,6 +6,7 @@ locals {
   # Deterministic references to 00_base resources (keeps layers decoupled).
   raw_bucket_name     = "${var.project_id}-raw-data-bucket-${var.environment}"
   etl_runner_sa_email = "etl-runner-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
+  api_sa_email        = "api-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
 }
 
 # ---- Datasets (one per theme) ----
@@ -239,3 +240,141 @@ module "etl_job_inbound" {
   depends_on = [module.tbl_inbound]
 }
 
+
+# =============================================================================
+# Stack heredado (api-dev + frontend-dev) — EN RETIRADA.
+# Se mantiene temporalmente para una migración ADITIVA (no destruir mientras se
+# adopta tfm-backend/tfm-frontend). Se eliminará cuando se confirme que el stack
+# definitivo funciona. Ver serving.tf para el stack nuevo.
+# =============================================================================
+
+# ---- Backend API Cloud Run Service (heredado) ----
+module "api_service" {
+  source                = "../../../modules/cloud_run_service"
+  project_id            = var.project_id
+  location              = var.region
+  name                  = "api-${var.environment}"
+  image                 = var.api_image_uri
+  container_port        = 8080
+  cpu                   = "1"
+  memory                = "512Mi"
+  min_instances         = 0
+  max_instances         = 2
+  allow_unauthenticated = true
+  service_account       = local.api_sa_email
+  deletion_protection   = !local.is_dev
+  labels                = local.common_label
+  env = {
+    GCP_PROJECT_ID         = var.project_id
+    GCP_REGION             = var.region
+    RAW_BUCKET             = local.raw_bucket_name
+    INBOUND_PREFIX         = "inbound"
+    INBOUND_JOB_NAME       = module.etl_job_inbound.name
+    ALLOWED_MODELS         = "credit,telco,paysim"
+    ALLOWED_ORIGINS        = "*"
+    SIGNER_SERVICE_ACCOUNT = local.api_sa_email
+    MAX_UPLOAD_MB          = "2048"
+    BQ_INBOUND_DATASET     = module.ds_inbound.dataset_id
+    BQ_INBOUND_TABLE       = module.tbl_inbound.table_id
+  }
+}
+
+resource "google_cloud_run_v2_job_iam_member" "api_run_inbound" {
+  project  = var.project_id
+  location = var.region
+  name     = module.etl_job_inbound.name
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${local.api_sa_email}"
+}
+
+resource "google_project_iam_member" "api_bq_job_user" {
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${local.api_sa_email}"
+}
+
+resource "google_bigquery_dataset_iam_member" "api_inbound_viewer" {
+  project    = var.project_id
+  dataset_id = module.ds_inbound.dataset_id
+  role       = "roles/bigquery.dataViewer"
+  member     = "serviceAccount:${local.api_sa_email}"
+}
+
+# ---- Eventarc: GCS upload -> API /events (heredado) ----
+
+data "google_project" "current" {
+  project_id = var.project_id
+}
+
+resource "google_project_iam_member" "gcs_pubsub_publisher" {
+  project = var.project_id
+  role    = "roles/pubsub.publisher"
+  member  = "serviceAccount:service-${data.google_project.current.number}@gs-project-accounts.iam.gserviceaccount.com"
+}
+
+resource "google_project_iam_member" "api_event_receiver" {
+  project = var.project_id
+  role    = "roles/eventarc.eventReceiver"
+  member  = "serviceAccount:${local.api_sa_email}"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "api_eventarc_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = module.api_service.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${local.api_sa_email}"
+}
+
+resource "google_eventarc_trigger" "inbound_upload" {
+  name     = "inbound-upload-${var.environment}"
+  project  = var.project_id
+  location = var.region
+  labels   = local.common_label
+
+  matching_criteria {
+    attribute = "type"
+    value     = "google.cloud.storage.object.v1.finalized"
+  }
+  matching_criteria {
+    attribute = "bucket"
+    value     = local.raw_bucket_name
+  }
+
+  destination {
+    cloud_run_service {
+      service = module.api_service.name
+      region  = var.region
+      path    = "/events"
+    }
+  }
+
+  service_account = local.api_sa_email
+
+  depends_on = [
+    google_project_iam_member.gcs_pubsub_publisher,
+    google_project_iam_member.api_event_receiver,
+    google_cloud_run_v2_service_iam_member.api_eventarc_invoker,
+  ]
+}
+
+# ---- Frontend Cloud Run Service (heredado; público, datos mock) ----
+
+module "frontend_service" {
+  source                = "../../../modules/cloud_run_service"
+  project_id            = var.project_id
+  location              = var.region
+  name                  = "frontend-${var.environment}"
+  image                 = var.frontend_image_uri
+  container_port        = 80
+  cpu                   = "1"
+  memory                = "512Mi"
+  min_instances         = 0
+  max_instances         = 2
+  allow_unauthenticated = true
+  deletion_protection   = !local.is_dev
+  labels                = local.common_label
+  env = {
+    API_BASE_URL = module.api_service.uri
+  }
+}
