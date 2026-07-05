@@ -1,7 +1,7 @@
 #!/bin/sh
 # Regenerate the runtime config from environment variables before nginx starts,
-# so the same image can point at any API URL without a rebuild. Cloud Run (and
-# docker-compose) inject API_BASE_URL; if unset, the app falls back to mock.
+# so the same image can point at any API URL without a rebuild. Cloud Run injects
+# API_BASE_URL and the Firebase config; if unset, the app falls back to mock.
 set -e
 
 CONFIG_PATH=/usr/share/nginx/html/env-config.js

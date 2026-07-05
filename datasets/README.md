@@ -1,7 +1,8 @@
 # datasets/ — unified raw data (source of truth)
 
-One subfolder per theme. Both local mode (`docker compose up` → Postgres) and
-cloud mode (`./deploy.sh` → BigQuery) read raw CSVs from here.
+One subfolder per theme. The deployment (`./deploy.sh` / `.\deploy.ps1`) uploads
+these raw CSVs to the GCS raw-data bucket, where the ETL Cloud Run Jobs read them
+and load the model-ready tables into BigQuery.
 
 | Theme | Folder | Raw file(s) | In git? |
 |---|---|---|---|

@@ -1,71 +1,60 @@
-# 04_Frontend — Panel de Control MLOps (TFM)
+# frontend/ — Panel de Control MLOps (TFM)
 
-Frontend del panel para monitorizar modelos de IA. SPA en **React + Vite + TypeScript**,
-estilada con **Tailwind CSS**, gráficas con **Recharts** e iconos **Lucide**. Diseño
-minimalista B2B inspirado en Snowflake y Google Analytics 4.
+Frontend del panel para operar los modelos. SPA en **React + Vite + TypeScript**,
+estilada con **Tailwind CSS**, gráficas con **Recharts** e iconos **Lucide**.
+Diseño minimalista B2B inspirado en Snowflake y Google Analytics 4.
 
-Hoy funciona con **datos simulados (mock)**, pero está preparado para conectarse a una API
-real con un cambio mínimo (capa de servicios aislada + variables de entorno). Pensado para
-migrarse a **GCP** fácilmente.
+Se autentica con **Firebase Auth** (email/contraseña y Google) y consume la
+**API unificada** (FastAPI en Cloud Run) adjuntando el ID token en cada llamada.
+Existe un modo **mock** para desarrollo aislado sin backend (`VITE_USE_MOCK`).
 
-## Vistas
+## Configuración en runtime
 
-1. **Dashboard** — grid de modelos (tarjeta reutilizable con estado semafórico, sparkline y
-   acciones: añadir datos, copiar endpoint, exportar) + botón "Añadir Nuevo Modelo".
-2. **Añadir Modelo** — Opción A (entrenar en la nube, CSV + tooltip Vertex AI) y Opción B
-   (modelo preentrenado, drag & drop). Simula el despliegue con barra de progreso (~2 s),
-   muestra un toast de éxito y **añade dinámicamente** la nueva tarjeta al Dashboard.
-3. **Detalle del Modelo** — KPIs (Accuracy, Total de Predicciones y **Salud del Dato**),
-   gráfica de **Data Drift** (área temporal) e **Importancia de Variables** (barras
-   horizontales / feature importance).
+La imagen es agnóstica del entorno: al arrancar, `docker-entrypoint.sh` regenera
+`env-config.js` a partir de variables de entorno (`API_BASE_URL`,
+`FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`), que Cloud Run
+inyecta. Así la misma imagen apunta a cualquier API/proyecto sin recompilar. El
+build de producción se compila con `VITE_USE_MOCK=false` para no incluir el mock.
 
 ## Estructura
 
 ```
 src/
 ├── components/
-│   ├── layout/   Sidebar (colapsable), Layout
+│   ├── layout/   Sidebar, Layout, ProtectedRoute (gatea por sesión Firebase)
 │   ├── ui/       Card, Button, Modal, Tooltip, StatusBadge, KpiCard, Toast
 │   └── charts/   Sparkline, DriftChart, FeatureImportanceChart
-├── features/models/  ModelCard, AddDataModal, ExportModal
-├── pages/        Dashboard, AddModel, ModelDetail, Settings
-├── context/      ModelsContext (estado global), ToastContext
-├── services/     modelsService.ts  ← capa aislada mock → API
-├── data/         mockModels.ts
-├── types/        model.ts
-└── config.ts     lee VITE_API_BASE_URL / VITE_USE_MOCK
+├── context/      AuthContext (Firebase), ToastContext
+├── lib/          firebase.ts (init + login), api.ts (apiFetch con Bearer JWT)
+├── pages/        LoginPage, Dashboard, ModelDetail, ...
+├── services/     capa aislada que llama a la API vía apiFetch
+└── vite-env.d.ts
 ```
 
 ## Desarrollo local
 
 ```bash
-cd 04_Frontend
+cd frontend
 npm install
 npm run dev        # http://localhost:5173
 ```
 
-## Producción local con Docker
+Por defecto usa datos mock. Para apuntar a una API real crea `.env.local` con
+`VITE_USE_MOCK=false` y la config de Firebase (`VITE_FIREBASE_*`) más
+`VITE_API_BASE_URL`.
 
-Desde la raíz del repo (servicio `frontend` del compose):
-
-```bash
-docker compose up --build frontend      # http://localhost:8080
-```
-
-O de forma autónoma:
+## Build autónomo con Docker
 
 ```bash
-cd 04_Frontend
+cd frontend
 docker build -t mlops-frontend .
-docker run --rm -p 8080:80 mlops-frontend
+docker run --rm -p 8080:80 \
+  -e API_BASE_URL=https://api-... \
+  -e FIREBASE_API_KEY=... -e FIREBASE_AUTH_DOMAIN=... -e FIREBASE_PROJECT_ID=... \
+  mlops-frontend                       # http://localhost:8080
 ```
 
-Nginx incluye `try_files $uri /index.html` para que el enrutado SPA funcione al recargar
-en rutas como `/model/credit-risk`.
-
-## Migración a API real (futuro)
-
-1. En `.env`: `VITE_USE_MOCK=false` y `VITE_API_BASE_URL=https://...`.
-2. Sustituir el cuerpo de las funciones de `src/services/modelsService.ts` por llamadas
-   `fetch`. Los componentes no cambian.
-```
+En un despliegue normal no hace falta: `deploy.sh` / `deploy.ps1` construyen y
+publican esta imagen y Cloud Run le inyecta la configuración. Nginx incluye
+`try_files $uri /index.html` para que el enrutado SPA funcione al recargar en
+rutas como `/model/credit-risk`.
