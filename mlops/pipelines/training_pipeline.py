@@ -144,7 +144,10 @@ def training_pipeline(
 # ---------------------------------------------------------------------------
 
 def _pipeline_root(project_id: str, cfg: DatasetPipelineConfig, env: str) -> str:
-    return f"gs://{project_id}-tfm-iadata-data-{env}/vertex_pipelines"
+    # Reuses the model-artifacts bucket (provisioned in 00_base). The API and the
+    # inbound inference job resolve the champion under the same root, so all three
+    # agree on where artifacts and pipeline templates live.
+    return f"gs://{project_id}-model-artifacts-bucket-{env}/vertex_pipelines"
 
 
 def _build_parameter_values(
@@ -194,7 +197,9 @@ def run_training_pipeline(
     region: str,
     cfg: DatasetPipelineConfig,
     env: str = "dev",
-) -> None:
+    service_account: str | None = None,
+    wait: bool = False,
+):
     pipeline_root = _pipeline_root(project_id, cfg, env)
     aiplatform.init(project=project_id, location=region)
     compile_training_pipeline()
@@ -206,10 +211,17 @@ def run_training_pipeline(
         parameter_values = _build_parameter_values(project_id, region, cfg, env),
         enable_caching   = True,
     )
-    job.submit()
+    submit_kwargs = {"service_account": service_account} if service_account else {}
+    job.submit(**submit_kwargs)
     print(f"Training pipeline lanzado: {job.resource_name}")
     print(f"Dataset: {cfg.name}  ({cfg.bq_dataset}.{cfg.bq_table})")
     print(f"Consola: https://console.cloud.google.com/vertex-ai/pipelines?project={project_id}")
+
+    if wait:
+        print("Esperando a que el pipeline complete (esto puede tardar varios minutos)...")
+        job.wait()
+        print(f"Pipeline finalizado con estado: {job.state}")
+    return job
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +239,10 @@ if __name__ == "__main__":
         choices=list(CONFIGS.keys()),
     )
     parser.add_argument("--compile-only", action="store_true")
+    parser.add_argument("--service-account", default=None,
+                        help="SA to run the PipelineJob as (defaults to the Vertex/compute SA).")
+    parser.add_argument("--wait", action="store_true",
+                        help="Block until the pipeline finishes (used by deploy.sh).")
     args = parser.parse_args()
 
     cfg = CONFIGS[args.dataset]
@@ -234,4 +250,7 @@ if __name__ == "__main__":
     if args.compile_only:
         compile_training_pipeline()
     else:
-        run_training_pipeline(args.project, args.region, cfg, args.env)
+        run_training_pipeline(
+            args.project, args.region, cfg, args.env,
+            service_account=args.service_account, wait=args.wait,
+        )
