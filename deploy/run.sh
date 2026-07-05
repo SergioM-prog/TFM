@@ -44,6 +44,11 @@ if [ -z "$REGION" ] || [ "$REGION" = "(unset)" ]; then
   gcloud config set compute/region "$REGION" >/dev/null
 fi
 
+# Set the ADC quota/billing project. APIs like identitytoolkit (Firebase Auth)
+# reject requests from user ADC that has no quota project, and the Python SDK
+# used in the training phase relies on it too.
+gcloud auth application-default set-quota-project "$PROJECT_ID" >/dev/null 2>&1 || true
+
 echo ""
 echo "========================================"
 echo "  TFM-IA-DATA — full stack on GCP"

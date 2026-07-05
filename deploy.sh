@@ -11,6 +11,18 @@ IMAGE="tfm-iadata-deployer:latest"
 GCLOUD_VOLUME="tfm-iadata-gcloud"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
+# Git Bash / MSYS on Windows rewrites any argument that looks like a POSIX path
+# (e.g. -w /workspace -> C:/Program Files/Git/workspace), which breaks the docker
+# run. Disable that conversion and express the repo path in Windows form so
+# Docker Desktop mounts it correctly. On macOS/Linux this branch is skipped.
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    export MSYS_NO_PATHCONV=1
+    export MSYS2_ARG_CONV_EXCL="*"
+    HERE="$(cd "$(dirname "$0")" && pwd -W)"
+    ;;
+esac
+
 open_docker() {
   case "$(uname -s)" in
     Darwin) open -a Docker >/dev/null 2>&1 || true ;;

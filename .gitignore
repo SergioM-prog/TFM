@@ -23,8 +23,10 @@ ml/*/artifacts/*.joblib
 ml/*/artifacts/*.pkl
 mlops/artifacts/
 
-# Vertex AI pipeline compiled YAML (generated)
+# Vertex AI pipeline compiled YAML (generated at compile/deploy time)
 mlops/pipelines/*.yaml
+/training_pipeline.yaml
+/monitoring_pipeline.yaml
 
 # Jupyter notebook checkpoints
 **/.ipynb_checkpoints/
@@ -43,7 +45,7 @@ impagos/artefactos_mlops/*.csv
 *.tfstate.*
 crash.log
 crash.*.log
-*/terraform.tfvars
+**/terraform.tfvars
 
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/
