@@ -1,43 +1,12 @@
-module "raw_data_bucket" {
-  source        = "../../../modules/gcs"
-  project_id    = var.project_id
-  name          = "${var.project_id}-raw-data-bucket-${var.environment}"
-  location      = var.region
-  force_destroy = var.environment == "dev"
-
-  # Allow the frontend to upload CSVs straight to GCS via signed resumable URLs.
-  # Location must be exposed so the browser can read the resumable session URI.
-  cors = [{
-    origin          = ["*"]
-    method          = ["GET", "HEAD", "PUT", "POST", "OPTIONS"]
-    response_header = ["Content-Type", "x-goog-resumable", "Location", "Range", "ETag"]
-    max_age_seconds = 3600
-  }]
-}
-
-module "model_artifacts_bucket" {
-  source        = "../../../modules/gcs"
-  project_id    = var.project_id
-  name          = "${var.project_id}-model-artifacts-bucket-${var.environment}"
-  location      = var.region
-  force_destroy = var.environment == "dev"
-}
-
-# ---- ETL container image registry + runtime identity ----
-
-module "etl_image_repo" {
-  source        = "../../../modules/artifact_registry"
-  project_id    = var.project_id
-  location      = var.region
-  repository_id = "tfm-iadata-etl-${var.environment}"
-  description   = "ETL container images for Cloud Run jobs"
-}
+# ---- ETL runtime identity ----
 
 # Runtime service account used by the ETL Cloud Run jobs.
 resource "google_service_account" "etl_runner" {
   project      = var.project_id
   account_id   = "etl-runner-${var.environment}"
   display_name = "ETL Cloud Run runtime SA (${var.environment})"
+
+  depends_on = [google_project_service.enabled]
 }
 
 # Write to BigQuery tables and run load jobs.
@@ -67,6 +36,8 @@ resource "google_service_account" "api" {
   project      = var.project_id
   account_id   = "api-${var.environment}"
   display_name = "Backend API Cloud Run service SA (${var.environment})"
+
+  depends_on = [google_project_service.enabled]
 }
 
 # Sign GCS upload URLs keylessly: the SA mints its own signing tokens via the
