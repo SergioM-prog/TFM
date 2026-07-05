@@ -29,6 +29,30 @@ export function driftLevel(psi: number | null): 'low' | 'moderate' | 'high' | 'n
   return 'low';
 }
 
+export interface PerfPoint {
+  evaluatedAt: string;
+  modelVersion: string;
+  nSamples: number;
+  f1: number | null;
+  precision: number | null;
+  recall: number | null;
+  rocAuc: number | null;
+  accuracy: number | null;
+}
+
+/** Serie real de rendimiento (ml_monitoring.model_performance). null si no hay API. */
+export async function fetchModelPerformance(modelId: string): Promise<PerfPoint[] | null> {
+  if (!config.apiBaseUrl) return null;
+  try {
+    const res = await fetch(`${config.apiBaseUrl}/models/${encodeURIComponent(modelId)}/performance`);
+    if (!res.ok) return null;
+    const d = await res.json();
+    return (d.points ?? []) as PerfPoint[];
+  } catch {
+    return null;
+  }
+}
+
 /** Lee el drift real de un modelo desde el backend (ml_monitoring.data_drift).
  *  Devuelve null si no hay API configurada o el endpoint falla. */
 export async function fetchModelDrift(modelId: string): Promise<ModelDrift | null> {

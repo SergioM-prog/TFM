@@ -365,6 +365,45 @@ def get_drift(model_id: str):
     }
 
 
+@app.get("/api/models/{model_id}/performance")
+def get_performance(model_id: str):
+    """Serie de rendimiento del modelo (ml_monitoring.model_performance), más
+    antiguo primero, para la gráfica de evolución. Cada fila = una evaluación."""
+    if model_id != "credit-risk":
+        raise HTTPException(status_code=404, detail="Modelo no encontrado")
+
+    from google.cloud import bigquery
+
+    client = bigquery.Client(project=GCP_PROJECT)
+    query = f"""
+        SELECT evaluated_at, model_version, n_samples,
+               f1_score, precision, recall, roc_auc, accuracy
+        FROM `{GCP_PROJECT}.ml_monitoring.model_performance`
+        WHERE model_name = @model
+        ORDER BY evaluated_at ASC
+    """
+    cfg = bigquery.QueryJobConfig(query_parameters=[
+        bigquery.ScalarQueryParameter("model", "STRING", DATASET_NAME),
+    ])
+    try:
+        rows = list(client.query(query, job_config=cfg).result())
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error consultando BigQuery: {exc}")
+
+    points = [{
+        "evaluatedAt": r["evaluated_at"].isoformat(),
+        "modelVersion": r["model_version"],
+        "nSamples": r["n_samples"],
+        "f1": r["f1_score"],
+        "precision": r["precision"],
+        "recall": r["recall"],
+        "rocAuc": r["roc_auc"],
+        "accuracy": r["accuracy"],
+    } for r in rows]
+
+    return {"available": len(points) > 0, "points": points}
+
+
 @app.post("/api/models/{model_id}/retrain")
 def trigger_retrain(model_id: str):
     """Lanza el training pipeline en Vertex AI (decisión del usuario)."""
