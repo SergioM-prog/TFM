@@ -1,0 +1,86 @@
+name: CD - Deploy (dev)
+
+# Despliega TODO el stack al mergear/empujar a la rama dev:
+#   1. construye y publica las imágenes (etl, backend, bff) con Cloud Build
+#   2. terraform apply de 00_base (identidades) y 01_data (Cloud Run, BQ, drift)
+# Autenticación keyless vía Workload Identity Federation (sin claves de SA).
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch: {} # permite lanzarlo a mano desde la pestaña Actions
+
+permissions:
+  contents: read
+  id-token: write # necesario para el token OIDC de la federación
+
+env:
+  PROJECT_ID: tfm-ms-497614
+  REGION: europe-west1
+  ENV: dev
+  APP_NAME: tfm-iadata
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false # no cancelar un apply a medias
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Auth a GCP (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Calcular URIs de imagen
+        run: |
+          REPO="${APP_NAME}-etl-${ENV}"
+          AR="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}"
+          TAG="${GITHUB_SHA::7}"
+          echo "ETL_IMG=${AR}/etl:${TAG}"         >> "$GITHUB_ENV"
+          echo "BACKEND_IMG=${AR}/backend:${TAG}" >> "$GITHUB_ENV"
+          echo "BFF_IMG=${AR}/bff:${TAG}"         >> "$GITHUB_ENV"
+
+      - name: Build & push imágenes (Cloud Build)
+        run: |
+          gcloud builds submit data/ingestion --tag "$ETL_IMG" --project "$PROJECT_ID"
+          gcloud builds submit . --config=backend/cloudbuild.yaml \
+            --substitutions=_IMAGE="$BACKEND_IMG" --project "$PROJECT_ID"
+          gcloud builds submit . --config=bff/cloudbuild.yaml \
+            --substitutions=_IMAGE="$BFF_IMG" --project "$PROJECT_ID"
+
+      - name: Terraform apply 00_base (identidades)
+        run: |
+          DIR="infra/terraform/envs/${ENV}/00_base"
+          terraform -chdir="$DIR" init -reconfigure -input=false \
+            -backend-config="bucket=${PROJECT_ID}-tfstate" \
+            -backend-config="prefix=tfstate/${ENV}/00_base"
+          terraform -chdir="$DIR" apply -auto-approve -input=false \
+            -var="project_id=${PROJECT_ID}" -var="region=${REGION}" -var="environment=${ENV}"
+
+      - name: Terraform apply 01_data (Cloud Run + BigQuery + drift)
+        run: |
+          DIR="infra/terraform/envs/${ENV}/01_data"
+          terraform -chdir="$DIR" init -reconfigure -input=false \
+            -backend-config="bucket=${PROJECT_ID}-tfstate" \
+            -backend-config="prefix=tfstate/${ENV}/01_data"
+          terraform -chdir="$DIR" apply -auto-approve -input=false \
+            -var="project_id=${PROJECT_ID}" -var="region=${REGION}" \
+            -var="environment=${ENV}" -var="app_name=${APP_NAME}" \
+            -var="image_uri=${ETL_IMG}" \
+            -var="backend_image_uri=${BACKEND_IMG}" \
+            -var="bff_image_uri=${BFF_IMG}"
+
+      - name: URLs desplegadas
+        run: |
+          DIR="infra/terraform/envs/${ENV}/01_data"
+          echo "Frontend (BFF): $(terraform -chdir="$DIR" output -raw tfm_frontend_url)"
+          echo "Backend:        $(terraform -chdir="$DIR" output -raw tfm_backend_url)"

@@ -124,3 +124,63 @@ resource "google_service_account" "tfm_bff" {
   account_id   = "tfm-bff-${var.environment}"
   display_name = "tfm-frontend/BFF Cloud Run SA (${var.environment})"
 }
+
+# =============================================================================
+# CI/CD — GitHub Actions deployer (Workload Identity Federation, keyless)
+# El workflow .github/workflows/deploy.yml se autentica sin claves: impersona
+# este SA vía OIDC de GitHub, restringido al repo javilopez0204/TFM-IA-DATA.
+# =============================================================================
+
+resource "google_service_account" "github_deployer" {
+  project      = var.project_id
+  account_id   = "github-deployer-${var.environment}"
+  display_name = "GitHub Actions deployer (${var.environment})"
+}
+
+# Roles para construir imágenes y aplicar Terraform (dev: amplio pero acotado).
+resource "google_project_iam_member" "deployer_roles" {
+  for_each = toset([
+    "roles/editor",                          # crear/actualizar la mayoría de recursos
+    "roles/resourcemanager.projectIamAdmin", # bindings IAM a nivel de proyecto
+    "roles/iam.serviceAccountAdmin",         # crear/gestionar Service Accounts
+    "roles/iam.serviceAccountUser",          # actAs sobre los SAs de runtime (Cloud Run)
+    "roles/run.admin",                       # Cloud Run (servicios/jobs + su IAM)
+    "roles/artifactregistry.writer",         # push de imágenes
+    "roles/cloudbuild.builds.editor",        # lanzar Cloud Build
+    "roles/storage.admin",                   # estado de Terraform + buckets
+  ])
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.github_deployer.email}"
+}
+
+resource "google_iam_workload_identity_pool" "github" {
+  project                   = var.project_id
+  workload_identity_pool_id = "github-pool-${var.environment}"
+  display_name              = "GitHub Actions (${var.environment})"
+}
+
+resource "google_iam_workload_identity_pool_provider" "github" {
+  project                            = var.project_id
+  workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
+  workload_identity_pool_provider_id = "github-provider"
+  display_name                       = "GitHub OIDC"
+
+  attribute_mapping = {
+    "google.subject"       = "assertion.sub"
+    "attribute.repository" = "assertion.repository"
+  }
+  # Solo tokens de ESTE repo pueden usar el proveedor.
+  attribute_condition = "assertion.repository == 'javilopez0204/TFM-IA-DATA'"
+
+  oidc {
+    issuer_uri = "https://token.actions.githubusercontent.com"
+  }
+}
+
+# Permite a las Actions del repo impersonar el SA deployer.
+resource "google_service_account_iam_member" "deployer_wif" {
+  service_account_id = google_service_account.github_deployer.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/javilopez0204/TFM-IA-DATA"
+}
