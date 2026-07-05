@@ -2,6 +2,7 @@
 // el endpoint no tiene datos, devuelve null (la UI muestra estado vacío honesto,
 // nunca datos inventados).
 import { config } from '../config';
+import { apiFetch } from '../lib/api';
 
 export interface DriftFeature {
   feature: string;
@@ -34,7 +35,7 @@ export function driftLevel(psi: number | null): 'low' | 'moderate' | 'high' | 'n
 export async function fetchModelDrift(modelId: string): Promise<ModelDrift | null> {
   if (!config.apiBaseUrl) return null;
   try {
-    const res = await fetch(`${config.apiBaseUrl}/models/${encodeURIComponent(modelId)}/drift`);
+    const res = await apiFetch(`/models/${encodeURIComponent(modelId)}/drift`);
     if (!res.ok) return null;
     const d = await res.json();
     if (!d.available) {

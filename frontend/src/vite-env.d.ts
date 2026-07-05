@@ -13,6 +13,9 @@ interface ImportMeta {
  *  deployed image point at the API without a rebuild. */
 interface AppRuntimeConfig {
   apiBaseUrl?: string;
+  firebaseApiKey?: string;
+  firebaseAuthDomain?: string;
+  firebaseProjectId?: string;
 }
 
 interface Window {

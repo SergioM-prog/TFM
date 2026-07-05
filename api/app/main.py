@@ -6,9 +6,10 @@ event-handling endpoints that power CSV batch uploads; future endpoints
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .auth import verify_firebase_token
 from .config import settings
 from .routers import events, inferences, models, uploads
 
@@ -27,7 +28,10 @@ def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-app.include_router(uploads.router, prefix="/uploads", tags=["uploads"])
-app.include_router(inferences.router, prefix="/inferences", tags=["inferences"])
-app.include_router(models.router, tags=["models"])
+# Protected routers require a valid Firebase ID token. The Eventarc receiver
+# (/events) is service-to-service and IAM-protected, and /healthz is public.
+_auth = [Depends(verify_firebase_token)]
+app.include_router(uploads.router, prefix="/uploads", tags=["uploads"], dependencies=_auth)
+app.include_router(inferences.router, prefix="/inferences", tags=["inferences"], dependencies=_auth)
+app.include_router(models.router, tags=["models"], dependencies=_auth)
 app.include_router(events.router, tags=["events"])

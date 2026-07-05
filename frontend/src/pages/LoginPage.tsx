@@ -1,25 +1,44 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Cpu, User, Lock } from 'lucide-react';
+import { Cpu, Mail, Lock, Chrome } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated, login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   // Si ya hay sesión, no mostramos el login.
   if (isAuthenticated) return <Navigate to="/" replace />;
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (login(username, password)) {
+    setBusy(true);
+    setError('');
+    try {
+      await login(email, password);
       navigate('/', { replace: true });
-    } else {
-      setError('Usuario o contraseña incorrectos.');
+    } catch {
+      setError('Correo o contraseña incorrectos.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGoogle() {
+    setBusy(true);
+    setError('');
+    try {
+      await loginWithGoogle();
+      navigate('/', { replace: true });
+    } catch {
+      setError('No se pudo iniciar sesión con Google.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -38,26 +57,26 @@ export function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          {/* Usuario */}
+          {/* Email */}
           <div>
-            <label htmlFor="username" className="mb-1.5 block text-sm font-medium text-slate-700">
-              Usuario
+            <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">
+              Correo electrónico
             </label>
             <div className="relative">
-              <User
+              <Mail
                 size={16}
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
-                id="username"
-                type="text"
-                autoComplete="username"
-                value={username}
+                id="email"
+                type="email"
+                autoComplete="email"
+                value={email}
                 onChange={(e) => {
-                  setUsername(e.target.value);
+                  setEmail(e.target.value);
                   setError('');
                 }}
-                placeholder="admin"
+                placeholder="tu@correo.com"
                 className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
               />
             </div>
@@ -94,15 +113,29 @@ export function LoginPage() {
 
           <button
             type="submit"
-            className="w-full rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+            disabled={busy}
+            className="w-full rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 disabled:opacity-60"
           >
-            Iniciar Sesión
+            {busy ? 'Entrando…' : 'Iniciar Sesión'}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-slate-400">
-          Acceso de demostración · <span className="font-medium text-slate-500">admin / admin</span>
-        </p>
+        {/* Separador */}
+        <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
+          <span className="h-px flex-1 bg-slate-200" />
+          o
+          <span className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogle}
+          disabled={busy}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 disabled:opacity-60"
+        >
+          <Chrome size={16} />
+          Continuar con Google
+        </button>
       </div>
     </div>
   );

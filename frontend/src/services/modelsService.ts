@@ -3,6 +3,7 @@
 // por una llamada `fetch(`${config.apiBaseUrl}/...`)` sin tocar los componentes.
 
 import { config, MOCK_LATENCY_MS, MOCK_DEPLOY_MS } from '../config';
+import { apiFetch } from '../lib/api';
 import { mockModels, newModelTrend, newModelMetrics } from '../data/mockModels';
 import type {
   ExportFilters, Model, NewModelInput,
@@ -32,7 +33,7 @@ export async function getModels(): Promise<Model[]> {
     await delay(MOCK_LATENCY_MS);
     return structuredClone(mockModels);
   }
-  const res = await fetch(`${config.apiBaseUrl}/models`);
+  const res = await apiFetch(`/models`);
   return res.json();
 }
 
@@ -42,7 +43,7 @@ export async function getModel(id: string): Promise<Model | undefined> {
     await delay(MOCK_LATENCY_MS);
     return structuredClone(mockModels.find((m) => m.id === id));
   }
-  const res = await fetch(`${config.apiBaseUrl}/models/${id}`);
+  const res = await apiFetch(`/models/${id}`);
   return res.json();
 }
 
@@ -104,7 +105,7 @@ export async function uploadBatch(modelId: string, file: File): Promise<BatchRes
   }
   const form = new FormData();
   form.append('file', file);
-  const res = await fetch(`${config.apiBaseUrl}/models/${modelId}/batch`, {
+  const res = await apiFetch(`/models/${modelId}/batch`, {
     method: 'POST',
     body: form,
   });
@@ -136,7 +137,7 @@ export async function getDrift(modelId: string): Promise<DriftResponse> {
       })),
     };
   }
-  const res = await fetch(`${config.apiBaseUrl}/models/${modelId}/drift`);
+  const res = await apiFetch(`/models/${modelId}/drift`);
   if (!res.ok) throw new Error('Error consultando drift');
   return res.json();
 }
@@ -152,7 +153,7 @@ export async function triggerRetrain(modelId: string): Promise<RetrainResponse> 
       console_url: 'https://console.cloud.google.com/vertex-ai/pipelines',
     };
   }
-  const res = await fetch(`${config.apiBaseUrl}/models/${modelId}/retrain`, { method: 'POST' });
+  const res = await apiFetch(`/models/${modelId}/retrain`, { method: 'POST' });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail ?? 'Error lanzando el reentrenamiento');
@@ -166,7 +167,7 @@ export async function promoteChallenger(modelId: string): Promise<PromoteRespons
     await delay(MOCK_LATENCY_MS);
     return { status: 'promoted', promoted_version: 'mock', previous_champion: null };
   }
-  const res = await fetch(`${config.apiBaseUrl}/models/${modelId}/promote`, { method: 'POST' });
+  const res = await apiFetch(`/models/${modelId}/promote`, { method: 'POST' });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail ?? 'Error promoviendo el challenger');
@@ -183,7 +184,7 @@ export async function getEndpoint(modelId: string): Promise<string> {
       `https://europe-west1-aiplatform.googleapis.com/v1/projects/tfm-mlops/locations/europe-west1/endpoints/${modelId}:predict`
     );
   }
-  const res = await fetch(`${config.apiBaseUrl}/models/${modelId}/endpoint`);
+  const res = await apiFetch(`/models/${modelId}/endpoint`);
   const data = await res.json();
   return data.endpoint;
 }
