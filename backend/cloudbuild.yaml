@@ -1,52 +1,20 @@
+# Build + push de la imagen del backend (tfm-backend). El DESPLIEGUE a Cloud Run
+# lo gestiona Terraform (infra/terraform/.../serving.tf), no este cloudbuild.
+# deploy.sh pasa la URI completa (incl. tag) vía la substitución _IMAGE.
+#
+#   gcloud builds submit . --config=backend/cloudbuild.yaml --substitutions=_IMAGE=<uri>
 steps:
-  # ── Build ──────────────────────────────────────────────────────────────────
   - name: gcr.io/cloud-builders/docker
-    args:
-      - build
-      - -t
-      - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-backend/backend:$BUILD_ID
-      - -t
-      - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-backend/backend:latest
-      - -f
-      - backend/Dockerfile
-      - .
+    args: ["build", "-t", "${_IMAGE}", "-f", "backend/Dockerfile", "."]
 
-  # ── Push ───────────────────────────────────────────────────────────────────
   - name: gcr.io/cloud-builders/docker
-    args:
-      - push
-      - --all-tags
-      - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-backend/backend
-
-  # ── Deploy a Cloud Run ─────────────────────────────────────────────────────
-  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    entrypoint: gcloud
-    args:
-      - run
-      - deploy
-      - tfm-backend
-      - --image
-      - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-backend/backend:$BUILD_ID
-      - --region
-      - europe-west1
-      - --platform
-      - managed
-      - --no-allow-unauthenticated
-      - --memory
-      - 2Gi
-      - --cpu
-      - "2"
-      - --concurrency
-      - "80"
-      - --set-env-vars
-      - GCP_PROJECT=$PROJECT_ID,GCP_REGION=europe-west1,MODEL_DISPLAY_NAME=impago-credito-lgbm,ENV=${_ENV}
+    args: ["push", "${_IMAGE}"]
 
 substitutions:
-  _ENV: dev
+  _IMAGE: ""
 
 images:
-  - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-backend/backend:$BUILD_ID
-  - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-backend/backend:latest
+  - "${_IMAGE}"
 
 options:
   logging: CLOUD_LOGGING_ONLY

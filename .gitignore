@@ -43,7 +43,7 @@ impagos/artefactos_mlops/*.csv
 *.tfstate.*
 crash.log
 crash.*.log
-*/terraform.tfvars
+**/terraform.tfvars
 
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/

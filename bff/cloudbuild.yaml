@@ -1,50 +1,21 @@
+# Build + push de la imagen del frontend+BFF (tfm-frontend). El multi-stage
+# compila el SPA (Vite, con VITE_API_BASE_URL=/api) y lo sirve tras el proxy BFF.
+# El DESPLIEGUE a Cloud Run lo gestiona Terraform (serving.tf); BACKEND_URL se
+# inyecta como env de Cloud Run desde Terraform, no en build.
+#
+#   gcloud builds submit . --config=bff/cloudbuild.yaml --substitutions=_IMAGE=<uri>
 steps:
-  # ── Build (multi-stage: frontend + BFF) ─────────────────────────────────────
   - name: gcr.io/cloud-builders/docker
-    args:
-      - build
-      - -t
-      - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-frontend/frontend:$BUILD_ID
-      - -t
-      - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-frontend/frontend:latest
-      - -f
-      - bff/Dockerfile
-      - .
+    args: ["build", "-t", "${_IMAGE}", "-f", "bff/Dockerfile", "."]
 
-  # ── Push ───────────────────────────────────────────────────────────────────
   - name: gcr.io/cloud-builders/docker
-    args:
-      - push
-      - --all-tags
-      - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-frontend/frontend
-
-  # ── Deploy a Cloud Run (UI pública; proxea al backend privado) ──────────────
-  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    entrypoint: gcloud
-    args:
-      - run
-      - deploy
-      - tfm-frontend
-      - --image
-      - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-frontend/frontend:$BUILD_ID
-      - --region
-      - europe-west1
-      - --platform
-      - managed
-      - --allow-unauthenticated
-      - --memory
-      - 512Mi
-      - --cpu
-      - "1"
-      - --set-env-vars
-      - BACKEND_URL=${_BACKEND_URL}
+    args: ["push", "${_IMAGE}"]
 
 substitutions:
-  _BACKEND_URL: ""
+  _IMAGE: ""
 
 images:
-  - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-frontend/frontend:$BUILD_ID
-  - europe-west1-docker.pkg.dev/$PROJECT_ID/tfm-iadata-frontend/frontend:latest
+  - "${_IMAGE}"
 
 options:
   logging: CLOUD_LOGGING_ONLY
