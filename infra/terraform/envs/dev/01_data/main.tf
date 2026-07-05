@@ -145,6 +145,17 @@ module "tbl_inbound" {
   labels              = local.common_label
 }
 
+# Predicciones de inferencia batch (reconciliado a código; existía en el estado).
+module "tbl_predictions" {
+  source              = "../../../modules/bigquery_table"
+  project_id          = var.project_id
+  dataset_id          = module.ds_inbound.dataset_id
+  table_id            = "predictions"
+  schema_file         = "predictions.json"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+}
+
 # ---- ETL Cloud Run Jobs (one image, one job per dataset) ----
 
 module "etl_job_credit" {
