@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 PROJECT_ID = os.getenv("GCP_PROJECT_ID", "tfm-ms-497614")
 DATASET_ID = os.getenv("BQ_DATASET_ID", "inbound_data")
 TABLE_ID = os.getenv("BQ_TABLE_ID", "inbound")
+PREDICTIONS_TABLE = os.getenv("BQ_PREDICTIONS_TABLE", "predictions")
 
 # model_id -> (extractor, transformer). Both run in inference mode (no target).
 Extractor = Callable[..., "pd.DataFrame | None"]
@@ -127,6 +128,22 @@ def main() -> None:
         uploaded_at=uploaded_at,
     )
     load_inbound_records(records, PROJECT_ID, DATASET_ID, TABLE_ID)
+
+    # Score the batch and store predictions (credit-first; telco/paysim are
+    # landed but not scored yet). Inference failure must not lose the inbound
+    # rows already loaded above, so it is isolated in its own try/except.
+    try:
+        from .inference import score_dataframe
+        from .loaders.load_predictions import load_prediction_records
+
+        pred_records = score_dataframe(transformed, batch_id=batch_id, model_id=model_id)
+        if pred_records:
+            load_prediction_records(pred_records, PROJECT_ID, DATASET_ID, PREDICTIONS_TABLE)
+            logger.info(
+                "Scored %d rows → %s.%s.%s", len(pred_records), PROJECT_ID, DATASET_ID, PREDICTIONS_TABLE
+            )
+    except Exception:
+        logger.exception("Inference step failed; inbound rows were still loaded")
 
     logger.info(
         "Done. %d rows → %s.%s.%s (model=%s, batch=%s) in %.1fs",
