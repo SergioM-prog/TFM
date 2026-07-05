@@ -6,7 +6,7 @@ name: CD - Deploy (dev)
 # Autenticación keyless vía Workload Identity Federation (sin claves de SA).
 on:
   push:
-    branches: [dev]
+    branches: [main]
   workflow_dispatch: {} # permite lanzarlo a mano desde la pestaña Actions
 
 permissions:
