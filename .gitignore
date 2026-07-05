@@ -48,5 +48,8 @@ crash.*.log
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/
 
+# Superpowers brainstorming specs and implementation plans (local only)
+docs/superpowers/
+
 # Generated BigQuery load-staging artifacts
 build/

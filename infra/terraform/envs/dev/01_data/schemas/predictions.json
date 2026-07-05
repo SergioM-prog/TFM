@@ -1,0 +1,10 @@
+[
+  {"name": "batch_id",     "type": "STRING",    "mode": "REQUIRED"},
+  {"name": "model_id",     "type": "STRING",    "mode": "REQUIRED"},
+  {"name": "row_index",    "type": "INTEGER",   "mode": "REQUIRED"},
+  {"name": "probability",  "type": "FLOAT",     "mode": "REQUIRED"},
+  {"name": "prediction",   "type": "INTEGER",   "mode": "REQUIRED"},
+  {"name": "threshold",    "type": "FLOAT",     "mode": "REQUIRED"},
+  {"name": "model_source", "type": "STRING",    "mode": "NULLABLE"},
+  {"name": "predicted_at", "type": "TIMESTAMP", "mode": "REQUIRED"}
+]
