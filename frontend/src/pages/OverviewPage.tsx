@@ -5,8 +5,12 @@ import {
   Boxes, TrendingUp, BarChart3, Bell, CalendarDays, ArrowRight,
   CheckCircle2, AlertTriangle, Info, RefreshCw,
 } from 'lucide-react';
+import { Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { Sparkline } from '../components/charts/Sparkline';
-import { fetchModelDrift, driftLevel, type ModelDrift } from '../services/overviewService';
+import {
+  fetchModelDrift, fetchModelPerformance, driftLevel,
+  type ModelDrift, type PerfPoint,
+} from '../services/overviewService';
 import type { MetricPoint } from '../types/model';
 
 // Modelos monitorizados (ids reales del backend). Solo 'credit-risk' tiene
@@ -79,6 +83,7 @@ function EmptyState({ note }: { note: string }) {
 
 export function OverviewPage() {
   const [drift, setDrift] = useState<Record<string, ModelDrift | null>>({});
+  const [perf, setPerf] = useState<PerfPoint[] | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -91,6 +96,7 @@ export function OverviewPage() {
         setDrift(map);
       })
       .finally(() => { if (active) setLoading(false); });
+    fetchModelPerformance('credit-risk').then((p) => { if (active) setPerf(p); });
     return () => { active = false; };
   }, []);
 
@@ -135,8 +141,46 @@ export function OverviewPage() {
 
       {/* Fila: rendimiento + drift */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel title="Rendimiento de Modelos en Producción">
-          <EmptyState note="Sin datos de rendimiento aún. La tabla ml_monitoring.model_performance está vacía: falta que el pipeline escriba métricas de modelo (F1/ROC-AUC) por ejecución." />
+        <Panel
+          title="Rendimiento de Modelos en Producción"
+          action={<span className="text-xs text-slate-500">ROC-AUC · monitorizado sobre datos actuales</span>}
+        >
+          {perf == null ? (
+            <EmptyState note="Conecta la API para ver el rendimiento monitorizado." />
+          ) : perf.length === 0 ? (
+            <EmptyState note="Aún sin evaluaciones. Ejecuta mlops/scripts/evaluate_performance.py para el primer punto real." />
+          ) : perf.length >= 2 ? (
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart
+                data={perf.map((p) => ({ label: new Date(p.evaluatedAt).toLocaleDateString(), rocAuc: p.rocAuc, f1: p.f1 }))}
+                margin={{ top: 8, right: 12, bottom: 0, left: -8 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={{ stroke: '#334155' }} />
+                <YAxis domain={[0, 1]} tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={false} width={36} />
+                <RTooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: '#94a3b8' }} />
+                <Line type="monotone" dataKey="rocAuc" name="ROC-AUC" stroke="#a78bfa" strokeWidth={2.5} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="f1" name="F1" stroke="#34d399" strokeWidth={2} dot={{ r: 3 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          ) : (
+            <div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                {([
+                  ['ROC-AUC', perf[0].rocAuc], ['F1', perf[0].f1], ['Precisión', perf[0].precision],
+                  ['Recall', perf[0].recall], ['Accuracy', perf[0].accuracy],
+                ] as [string, number | null][]).map(([k, v]) => (
+                  <div key={k} className="rounded-lg border border-slate-800 bg-slate-900/40 p-3 text-center">
+                    <p className="text-xs text-slate-400">{k}</p>
+                    <p className="mt-1 text-xl font-bold text-slate-50">{v == null ? '—' : v.toFixed(3)}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-xs text-slate-500">
+                credit_score_model · {perf[0].modelVersion} · {perf[0].nSamples?.toLocaleString()} muestras · monitorizado sobre datos actuales. La serie se acumula con cada evaluación/retrain.
+              </p>
+            </div>
+          )}
         </Panel>
 
         <Panel
