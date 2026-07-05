@@ -44,5 +44,24 @@ class Settings:
     # returns "default".
     signer_service_account: str = os.getenv("SIGNER_SERVICE_ACCOUNT", "")
 
+    # ---- Model control plane (catalog / drift / retrain / promote) ----
+    # Deployment environment, used to build the Vertex pipeline root.
+    env: str = os.getenv("ENV", "dev")
+    # Champion model display name in the Vertex AI Model Registry.
+    model_display_name: str = os.getenv("MODEL_DISPLAY_NAME", "impago-credito-lgbm")
+    # BigQuery dataset holding monitoring tables (data_drift, model_performance).
+    monitoring_dataset: str = os.getenv("BQ_MONITORING_DATASET", "ml_monitoring")
+    # model_name value used in ml_monitoring.data_drift for the credit model.
+    drift_model_name: str = os.getenv("DRIFT_MODEL_NAME", "impago_credito")
+    # Table (in inbound_dataset) where the inbound job writes scored rows.
+    predictions_table: str = os.getenv("BQ_PREDICTIONS_TABLE", "predictions")
+
+    # Firebase project id (audience for ID-token verification).
+    firebase_project_id: str = os.getenv("FIREBASE_PROJECT_ID", "")
+
+    def pipeline_root(self) -> str:
+        """gs:// root where the training pipeline stores artifacts/templates."""
+        return f"gs://{self.project_id}-model-artifacts-bucket-{self.env}/vertex_pipelines"
+
 
 settings = Settings()

@@ -45,6 +45,52 @@ def _table_ref() -> str:
     return f"`{settings.project_id}.{settings.inbound_dataset}.{settings.inbound_table}`"
 
 
+def _predictions_ref() -> str:
+    return f"`{settings.project_id}.{settings.inbound_dataset}.{settings.predictions_table}`"
+
+
+def predictions_summary(batch_id: str) -> dict[str, Any]:
+    """Aggregate the scored rows of a batch from inbound_data.predictions.
+
+    Returns the inference-result section for the detail view. If the batch has
+    not been scored yet (no rows / table missing), reports availability False.
+    """
+    query = f"""
+        SELECT prediction, COUNT(*) AS n, AVG(probability) AS avg_prob
+        FROM {_predictions_ref()}
+        WHERE batch_id = @batch_id
+        GROUP BY prediction
+        ORDER BY prediction
+    """
+    try:
+        job = _bq().query(
+            query,
+            job_config=bigquery.QueryJobConfig(
+                query_parameters=[bigquery.ScalarQueryParameter("batch_id", "STRING", batch_id)]
+            ),
+        )
+        rows = list(job.result())
+    except Exception:
+        logger.exception("Could not read predictions for batch %s", batch_id)
+        return {"available": False, "predictions_done": 0, "positive_rate": 0.0, "classes": []}
+
+    if not rows:
+        return {"available": False, "predictions_done": 0, "positive_rate": 0.0, "classes": []}
+
+    total = sum(int(r["n"]) for r in rows)
+    positives = sum(int(r["n"]) for r in rows if int(r["prediction"]) == 1)
+    classes = [
+        {"class": int(r["prediction"]), "count": int(r["n"]), "avg_prob": round(float(r["avg_prob"]), 4)}
+        for r in rows
+    ]
+    return {
+        "available": True,
+        "predictions_done": total,
+        "positive_rate": round(positives / total, 4) if total else 0.0,
+        "classes": classes,
+    }
+
+
 def file_name_from_uri(source_file: str) -> str:
     """Human-friendly file name from a gs:// URI or object path."""
     base = source_file.rsplit("/", 1)[-1]
@@ -193,7 +239,8 @@ def get_inference_detail(batch_id: str) -> dict[str, Any] | None:
         "completeness_pct": completeness,
         "column_quality": column_quality,
         "distribution": _distribution(feature_rows, column_quality),
-        # Stubs wired with zeros; filled in once the models run on Vertex AI.
-        "inference": {"available": False, "predictions_done": 0, "positive_rate": 0.0, "classes": []},
+        # Real predictions written by the inbound job (empty until it scores).
+        "inference": predictions_summary(batch_id),
+        # Drift stub kept until the monitoring pipeline populates per-batch drift.
         "drift": {"available": False, "overall_psi": 0.0, "features": []},
     }

@@ -1,19 +1,18 @@
 # API image for the Cloud Run service (FastAPI).
 #
-# Build context is this directory (api). Serves the frontend's backend: signs
-# resumable GCS upload URLs and receives Eventarc events to run the inbound ETL
-# Cloud Run Job. More endpoints (models, predictions, ...) will be added here.
+# Build context is the REPO ROOT so the image can bundle the mlops package used
+# by the /models/{id}/retrain endpoint. Build with the provided cloudbuild.yaml:
 #
-#   docker build -t <image> api
-#   # or: gcloud builds submit --tag <image> api
+#   gcloud builds submit . --config=api/cloudbuild.yaml --substitutions=_IMAGE=<uri>
 FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY requirements.txt ./
+COPY api/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
+COPY api/app ./app
+COPY mlops ./mlops
 
 # Cloud Run injects PORT (defaults to 8080); bind to it.
 ENV PORT=8080
