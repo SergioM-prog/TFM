@@ -18,8 +18,8 @@ module "frontend_service" {
   # and initialises Firebase Auth.
   env = {
     API_BASE_URL         = module.api_service.uri
-    FIREBASE_API_KEY     = var.firebase_web_api_key
-    FIREBASE_AUTH_DOMAIN = "${var.project_id}.firebaseapp.com"
+    FIREBASE_API_KEY     = data.google_firebase_web_app_config.panel.api_key
+    FIREBASE_AUTH_DOMAIN = data.google_firebase_web_app_config.panel.auth_domain
     FIREBASE_PROJECT_ID  = var.project_id
   }
 }

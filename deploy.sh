@@ -3,8 +3,8 @@
 # deployment runs inside a container that bundles gcloud, terraform and python.
 # Windows users run deploy.ps1 instead.
 #
-# Optional auth config (passed through to the container):
-#   FIREBASE_WEB_API_KEY, GOOGLE_SIGNIN_CLIENT_ID, GOOGLE_SIGNIN_CLIENT_SECRET
+# Optional Google sign-in config (passed through to the container):
+#   GOOGLE_SIGNIN_CLIENT_ID, GOOGLE_SIGNIN_CLIENT_SECRET
 set -e
 
 IMAGE="tfm-iadata-deployer:latest"
@@ -49,7 +49,6 @@ docker run -it --rm \
   -v "$HERE":/workspace \
   -v "$GCLOUD_VOLUME":/root/.config/gcloud \
   -w /workspace \
-  -e FIREBASE_WEB_API_KEY="${FIREBASE_WEB_API_KEY:-}" \
   -e GOOGLE_SIGNIN_CLIENT_ID="${GOOGLE_SIGNIN_CLIENT_ID:-}" \
   -e GOOGLE_SIGNIN_CLIENT_SECRET="${GOOGLE_SIGNIN_CLIENT_SECRET:-}" \
   "$IMAGE" bash deploy/run.sh

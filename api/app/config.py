@@ -59,6 +59,9 @@ class Settings:
     # Firebase project id (audience for ID-token verification).
     firebase_project_id: str = os.getenv("FIREBASE_PROJECT_ID", "")
 
+    # Dedicated SA the training pipeline runs as (empty => Vertex/compute default).
+    training_service_account: str = os.getenv("TRAINING_SERVICE_ACCOUNT", "")
+
     def pipeline_root(self) -> str:
         """gs:// root where the training pipeline stores artifacts/templates."""
         return f"gs://{self.project_id}-model-artifacts-bucket-{self.env}/vertex_pipelines"

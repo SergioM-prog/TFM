@@ -183,7 +183,10 @@ def trigger_retrain(model_id: str):
             parameter_values=params,
             enable_caching=False,
         )
-        job.submit()
+        submit_kwargs = {}
+        if settings.training_service_account:
+            submit_kwargs["service_account"] = settings.training_service_account
+        job.submit(**submit_kwargs)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Error lanzando el pipeline: {exc}")
 

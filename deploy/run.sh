@@ -61,8 +61,8 @@ IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/etl:${IMAGE_TAG}"
 FRONTEND_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/frontend:${IMAGE_TAG}"
 API_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/api:${IMAGE_TAG}"
 
-# Optional auth configuration, passed through by the host launcher via env.
-FIREBASE_WEB_API_KEY="${FIREBASE_WEB_API_KEY:-}"
+# Optional Google sign-in OAuth client, passed through by the host launcher via
+# env. The Firebase Web API key is provisioned by Terraform (no manual value).
 GOOGLE_SIGNIN_CLIENT_ID="${GOOGLE_SIGNIN_CLIENT_ID:-}"
 GOOGLE_SIGNIN_CLIENT_SECRET="${GOOGLE_SIGNIN_CLIENT_SECRET:-}"
 
@@ -74,7 +74,6 @@ echo "State bucket : gs://$STATE_BUCKET"
 echo "ETL image    : $IMAGE_URI"
 echo "Front image  : $FRONTEND_IMAGE_URI"
 echo "API image    : $API_IMAGE_URI"
-[ -z "$FIREBASE_WEB_API_KEY" ] && echo "WARNING      : FIREBASE_WEB_API_KEY unset — the SPA login will be disabled until you set it and redeploy."
 echo ""
 read -p "Continue with this deployment? (yes/no): " CONFIRM
 [ "$CONFIRM" = "yes" ] || { echo "Cancelled."; exit 1; }
@@ -151,7 +150,6 @@ app_name                    = "$APP_NAME"
 image_uri                   = "$IMAGE_URI"
 api_image_uri               = "$API_IMAGE_URI"
 frontend_image_uri          = "$FRONTEND_IMAGE_URI"
-firebase_web_api_key        = "$FIREBASE_WEB_API_KEY"
 google_signin_client_id     = "$GOOGLE_SIGNIN_CLIENT_ID"
 google_signin_client_secret = "$GOOGLE_SIGNIN_CLIENT_SECRET"
 EOF
@@ -194,9 +192,22 @@ echo "ETL jobs finished; model-ready tables are populated."
 # PHASE 8 — Train the first champion (blocking) once data is in BigQuery
 echo ""
 echo ">>> PHASE 8: Launching the training pipeline and waiting for a champion..."
+TRAINING_SA="training-${ENV}@${PROJECT_ID}.iam.gserviceaccount.com"
+# The deploy identity must be allowed to submit a job that runs as the training
+# SA (actAs). Detect whether we are a user or a service account.
+DEPLOY_ACCOUNT="$(gcloud config get-value account 2>/dev/null || true)"
+case "$DEPLOY_ACCOUNT" in
+  *gserviceaccount.com) DEPLOY_MEMBER="serviceAccount:$DEPLOY_ACCOUNT" ;;
+  *)                    DEPLOY_MEMBER="user:$DEPLOY_ACCOUNT" ;;
+esac
+if [ -n "$DEPLOY_ACCOUNT" ]; then
+  gcloud iam service-accounts add-iam-policy-binding "$TRAINING_SA" \
+    --project "$PROJECT_ID" --member="$DEPLOY_MEMBER" \
+    --role="roles/iam.serviceAccountUser" >/dev/null
+fi
 "$PY" -m mlops.pipelines.training_pipeline \
   --project "$PROJECT_ID" --region "$REGION" --env "$ENV" \
-  --dataset impago_credito --wait
+  --dataset impago_credito --service-account "$TRAINING_SA" --wait
 echo "Training pipeline finished; the first champion is registered."
 
 echo ""

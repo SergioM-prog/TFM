@@ -2,8 +2,8 @@
 # whole deployment runs inside a container that bundles gcloud, terraform and
 # python. macOS / Linux users run deploy.sh instead.
 #
-# Optional auth config (passed through to the container):
-#   $Env:FIREBASE_WEB_API_KEY, $Env:GOOGLE_SIGNIN_CLIENT_ID, $Env:GOOGLE_SIGNIN_CLIENT_SECRET
+# Optional Google sign-in config (passed through to the container):
+#   $Env:GOOGLE_SIGNIN_CLIENT_ID, $Env:GOOGLE_SIGNIN_CLIENT_SECRET
 $ErrorActionPreference = "Stop"
 
 $Image = "tfm-iadata-deployer:latest"
@@ -51,7 +51,6 @@ docker run -it --rm `
   -v "${Here}:/workspace" `
   -v "${GcloudVolume}:/root/.config/gcloud" `
   -w /workspace `
-  -e FIREBASE_WEB_API_KEY="$Env:FIREBASE_WEB_API_KEY" `
   -e GOOGLE_SIGNIN_CLIENT_ID="$Env:GOOGLE_SIGNIN_CLIENT_ID" `
   -e GOOGLE_SIGNIN_CLIENT_SECRET="$Env:GOOGLE_SIGNIN_CLIENT_SECRET" `
   $Image bash deploy/run.sh

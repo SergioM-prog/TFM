@@ -55,3 +55,40 @@ resource "google_storage_bucket_iam_member" "api_raw_writer" {
   role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${google_service_account.api.email}"
 }
+
+# ---- Vertex training pipeline identity ----
+# Dedicated SA the training pipeline runs as, so a fresh project does not depend
+# on the default compute SA having project Editor. Granted exactly what the
+# pipeline needs: read BigQuery, write artifacts to the model-artifacts bucket,
+# and use Vertex AI (which includes uploading models to the registry).
+resource "google_service_account" "training" {
+  project      = var.project_id
+  account_id   = "training-${var.environment}"
+  display_name = "Vertex training pipeline SA (${var.environment})"
+
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_project_iam_member" "training_aiplatform_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.training.email}"
+}
+
+resource "google_project_iam_member" "training_bq_data_viewer" {
+  project = var.project_id
+  role    = "roles/bigquery.dataViewer"
+  member  = "serviceAccount:${google_service_account.training.email}"
+}
+
+resource "google_project_iam_member" "training_bq_job_user" {
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${google_service_account.training.email}"
+}
+
+resource "google_storage_bucket_iam_member" "training_artifacts_admin" {
+  bucket = module.model_artifacts_bucket.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.training.email}"
+}

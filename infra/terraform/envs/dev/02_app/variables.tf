@@ -37,12 +37,6 @@ variable "frontend_image_uri" {
   description = "Full frontend container image URI (incl. tag), built and pushed by deploy.sh."
 }
 
-variable "firebase_web_api_key" {
-  type        = string
-  description = "Firebase Web (browser) API key injected into the SPA. Provided by deploy.sh."
-  default     = ""
-}
-
 variable "google_signin_client_id" {
   type        = string
   description = "OAuth client id for Google sign-in. Empty disables the Google IdP."

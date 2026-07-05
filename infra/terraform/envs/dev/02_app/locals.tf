@@ -7,6 +7,7 @@ locals {
   raw_bucket_name     = "${var.project_id}-raw-data-bucket-${var.environment}"
   etl_runner_sa_email = "etl-runner-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
   api_sa_email        = "api-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
+  training_sa_email   = "training-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
 
   inbound_dataset   = "inbound_data"
   inbound_table     = "inbound"

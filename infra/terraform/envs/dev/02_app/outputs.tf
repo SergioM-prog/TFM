@@ -10,7 +10,12 @@ output "frontend_url" {
 
 output "firebase_auth_domain" {
   description = "Firebase Auth domain used by the SPA."
-  value       = "${var.project_id}.firebaseapp.com"
+  value       = data.google_firebase_web_app_config.panel.auth_domain
+}
+
+output "firebase_web_app_id" {
+  description = "Firebase Web App id registered for the SPA."
+  value       = google_firebase_web_app.panel.app_id
 }
 
 output "etl_jobs" {

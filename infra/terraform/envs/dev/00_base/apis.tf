@@ -15,6 +15,7 @@ locals {
     "cloudresourcemanager.googleapis.com",
     "aiplatform.googleapis.com",
     "identitytoolkit.googleapis.com",
+    "firebase.googleapis.com",
   ]
 }
 

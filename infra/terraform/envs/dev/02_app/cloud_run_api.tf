@@ -16,20 +16,29 @@ module "api_service" {
   deletion_protection   = !local.is_dev
   labels                = local.common_label
   env = {
-    GCP_PROJECT_ID         = var.project_id
-    GCP_REGION             = var.region
-    RAW_BUCKET             = local.raw_bucket_name
-    INBOUND_PREFIX         = "inbound"
-    INBOUND_JOB_NAME       = module.etl_job_inbound.name
-    ALLOWED_MODELS         = "credit,telco,paysim"
-    ALLOWED_ORIGINS        = "*"
-    SIGNER_SERVICE_ACCOUNT = local.api_sa_email
-    MAX_UPLOAD_MB          = "2048"
-    BQ_INBOUND_DATASET     = local.inbound_dataset
-    BQ_INBOUND_TABLE       = local.inbound_table
-    BQ_PREDICTIONS_TABLE   = local.predictions_table
-    FIREBASE_PROJECT_ID    = var.project_id
+    GCP_PROJECT_ID           = var.project_id
+    GCP_REGION               = var.region
+    RAW_BUCKET               = local.raw_bucket_name
+    INBOUND_PREFIX           = "inbound"
+    INBOUND_JOB_NAME         = module.etl_job_inbound.name
+    ALLOWED_MODELS           = "credit,telco,paysim"
+    ALLOWED_ORIGINS          = "*"
+    SIGNER_SERVICE_ACCOUNT   = local.api_sa_email
+    MAX_UPLOAD_MB            = "2048"
+    BQ_INBOUND_DATASET       = local.inbound_dataset
+    BQ_INBOUND_TABLE         = local.inbound_table
+    BQ_PREDICTIONS_TABLE     = local.predictions_table
+    FIREBASE_PROJECT_ID      = var.project_id
+    TRAINING_SERVICE_ACCOUNT = local.training_sa_email
   }
+}
+
+# Let the API submit training pipelines that run as the dedicated training SA
+# (the /models/{id}/retrain endpoint), which requires actAs on that SA.
+resource "google_service_account_iam_member" "api_actas_training" {
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${local.training_sa_email}"
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${local.api_sa_email}"
 }
 
 # Let the API run the inbound job with env overrides (run.jobs.runWithOverrides).
