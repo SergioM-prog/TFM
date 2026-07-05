@@ -5,10 +5,10 @@ Para entrenar sobre un dataset distinto solo hay que instanciar una config difer
 y pasarla a run_training_pipeline() o run_monitoring_pipeline() — el código del
 pipeline no cambia.
 
-Configs disponibles:
-  IMPAGO_CREDITO   → raw_credit_data / df_modelado  (este TFM)
-  TELCO_CHURN      → raw_telco_data  / df_modelado_telco
-  PAYSIM_FRAUD     → raw_paysim_data / df_modelado_paysim
+Configs disponibles (bq_dataset.bq_table = tabla model-ready que carga el ETL):
+  IMPAGO_CREDITO   → credit_data.loans              (este TFM)
+  TELCO_CHURN      → telco_ml.df_modelado_telco     (pendiente de unificar a telco_data.telco_customers)
+  PAYSIM_FRAUD     → paysim_ml.df_modelado_paysim   (pendiente de unificar a paysim_data.paysim_transactions)
 
 Estrategia B de reentrenamiento (inherit_champion_params):
   True  → retrain urgente por drift: hereda params del champion en Model Registry
@@ -140,8 +140,8 @@ class DatasetPipelineConfig:
 
 IMPAGO_CREDITO = DatasetPipelineConfig(
     name               = "impago_credito",
-    bq_dataset         = "impago_credito_ml",
-    bq_table           = "df_modelado",
+    bq_dataset         = "credit_data",
+    bq_table           = "loans",
     target_col         = "es_default",
     model_display_name = "impago-credito-lgbm",
     cat_cols = [
