@@ -23,15 +23,3 @@ variable "bq_location" {
   description = "BigQuery datasets location (region or EU/US). Defaults to region."
   default     = ""
 }
-
-variable "backend_image_uri" {
-  type        = string
-  description = "Full tfm-backend container image URI (incl. tag), built and pushed by deploy.sh."
-  default     = ""
-}
-
-variable "bff_image_uri" {
-  type        = string
-  description = "Full tfm-frontend/BFF container image URI (incl. tag), built and pushed by deploy.sh."
-  default     = ""
-}

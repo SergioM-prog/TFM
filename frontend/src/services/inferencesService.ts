@@ -4,6 +4,7 @@
 // La API responde en snake_case y aquí se mapea al contrato camelCase.
 
 import { config, MOCK_LATENCY_MS } from '../config';
+import { apiFetch } from '../lib/api';
 import { buildMockDetail, mockInferenceSummaries } from '../data/mockInferences';
 import type {
   ColumnQuality,
@@ -113,7 +114,7 @@ export async function listInferences(modelId: string): Promise<InferenceSummary[
     await delay(MOCK_LATENCY_MS);
     return mockInferenceSummaries.filter((s) => s.modelId === modelId);
   }
-  const res = await fetch(`${config.apiBaseUrl}/inferences?model=${encodeURIComponent(modelId)}`);
+  const res = await apiFetch(`/inferences?model=${encodeURIComponent(modelId)}`);
   if (!res.ok) {
     throw new Error(`No se pudo cargar el histórico de inferencias (${res.status}).`);
   }
@@ -127,7 +128,7 @@ export async function getInferenceDetail(batchId: string): Promise<InferenceDeta
     await delay(MOCK_LATENCY_MS);
     return buildMockDetail(batchId);
   }
-  const res = await fetch(`${config.apiBaseUrl}/inferences/${encodeURIComponent(batchId)}`);
+  const res = await apiFetch(`/inferences/${encodeURIComponent(batchId)}`);
   if (res.status === 404) return undefined;
   if (!res.ok) {
     throw new Error(`No se pudo cargar el detalle de la inferencia (${res.status}).`);

@@ -1,0 +1,17 @@
+# Build the API image from the repo root so it can include the mlops package.
+# Invoked by deploy.sh:
+#   gcloud builds submit . --config=api/cloudbuild.yaml --substitutions=_IMAGE=<uri>
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_IMAGE}", "-f", "api/Dockerfile", "."]
+  - name: gcr.io/cloud-builders/docker
+    args: ["push", "${_IMAGE}"]
+
+images:
+  - "${_IMAGE}"
+
+substitutions:
+  _IMAGE: ""
+
+options:
+  logging: CLOUD_LOGGING_ONLY

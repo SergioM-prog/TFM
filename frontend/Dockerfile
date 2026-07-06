@@ -9,8 +9,11 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 
-# Copia el resto del código y construye
+# Copia el resto del código y construye. VITE_USE_MOCK=false hace que el bundle
+# de producción use la API real (los servicios siguen cayendo a mock solo si no
+# hay apiBaseUrl en runtime, p.ej. en `vite dev` local).
 COPY . .
+ENV VITE_USE_MOCK=false
 RUN npm run build
 
 # ─────────────────────────────────────────────────────────────

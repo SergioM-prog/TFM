@@ -1,0 +1,66 @@
+# ---- Unified API Cloud Run Service (public; JWT-protected in the app) ----
+
+module "api_service" {
+  source                = "../../../modules/cloud_run_service"
+  project_id            = var.project_id
+  location              = var.region
+  name                  = "api-${var.environment}"
+  image                 = var.api_image_uri
+  container_port        = 8080
+  cpu                   = "1"
+  memory                = "512Mi"
+  min_instances         = 0
+  max_instances         = 2
+  allow_unauthenticated = true
+  service_account       = local.api_sa_email
+  deletion_protection   = !local.is_dev
+  labels                = local.common_label
+  env = {
+    GCP_PROJECT_ID           = var.project_id
+    GCP_REGION               = var.region
+    RAW_BUCKET               = local.raw_bucket_name
+    INBOUND_PREFIX           = "inbound"
+    INBOUND_JOB_NAME         = module.etl_job_inbound.name
+    ALLOWED_MODELS           = "credit,telco,paysim"
+    ALLOWED_ORIGINS          = "*"
+    SIGNER_SERVICE_ACCOUNT   = local.api_sa_email
+    MAX_UPLOAD_MB            = "2048"
+    BQ_INBOUND_DATASET       = local.inbound_dataset
+    BQ_INBOUND_TABLE         = local.inbound_table
+    BQ_PREDICTIONS_TABLE     = local.predictions_table
+    FIREBASE_PROJECT_ID      = var.project_id
+    TRAINING_SERVICE_ACCOUNT = local.training_sa_email
+  }
+}
+
+# Let the API submit training pipelines that run as the dedicated training SA
+# (the /models/{id}/retrain endpoint), which requires actAs on that SA.
+resource "google_service_account_iam_member" "api_actas_training" {
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${local.training_sa_email}"
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${local.api_sa_email}"
+}
+
+# Let the API run the inbound job with env overrides (run.jobs.runWithOverrides).
+resource "google_cloud_run_v2_job_iam_member" "api_run_inbound" {
+  project  = var.project_id
+  location = var.region
+  name     = module.etl_job_inbound.name
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${local.api_sa_email}"
+}
+
+# Let the API read the inbound/predictions data back for the inference-history
+# view: jobUser to run queries (project level) + dataViewer scoped to the dataset.
+resource "google_project_iam_member" "api_bq_job_user" {
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${local.api_sa_email}"
+}
+
+resource "google_bigquery_dataset_iam_member" "api_inbound_viewer" {
+  project    = var.project_id
+  dataset_id = local.inbound_dataset
+  role       = "roles/bigquery.dataViewer"
+  member     = "serviceAccount:${local.api_sa_email}"
+}

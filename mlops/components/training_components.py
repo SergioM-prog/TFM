@@ -479,7 +479,10 @@ def register_model_to_registry(
     model = aiplatform.Model.upload(
         display_name=model_display_name,
         parent_model=parent_model,               # None → crea modelo nuevo; resource_name → nueva versión
-        artifact_uri=model_artifact.path,        # GCS path al directorio del modelo
+        # Debe ser la URI gs:// del directorio (ya en GCS). Usar .path (/gcs/... por
+        # gcsfuse) hace que el SDK lo trate como datos locales e intente crear un
+        # bucket de staging, lo que falla con 403 (la SA no tiene buckets.create).
+        artifact_uri=model_artifact.uri,         # gs://.../model_artifact
         serving_container_image_uri=serving_container_image,
         serving_container_environment_variables={
             "OPTIMAL_THRESHOLD": str(opt_thr["lgbm"]),

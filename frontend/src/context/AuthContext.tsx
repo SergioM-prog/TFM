@@ -1,45 +1,57 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-
-// Clave de almacenamiento y token simulado. En producción, el token vendría
-// del backend (JWT) y se validaría contra la API.
-const TOKEN_KEY = 'mlops-auth-token';
-const MOCK_TOKEN = 'mock-auth-token';
-
-// Credenciales hardcodeadas para el MVP.
-const VALID_USER = 'admin';
-const VALID_PASSWORD = 'admin';
+import type { User } from 'firebase/auth';
+import {
+  firebaseEnabled,
+  loginEmail,
+  loginGoogle,
+  logout as fbLogout,
+  subscribe,
+} from '../lib/firebase';
 
 interface AuthContextValue {
   isAuthenticated: boolean;
-  /** Valida credenciales (admin/admin). Devuelve true si el login es correcto. */
-  login: (username: string, password: string) => boolean;
-  logout: () => void;
+  /** false until Firebase resolves the initial auth state. */
+  ready: boolean;
+  /** Sign in with email/password. Rejects on invalid credentials. */
+  login: (email: string, password: string) => Promise<void>;
+  /** Sign in with a Google account (popup). */
+  loginWithGoogle: () => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // Lee el token de localStorage al iniciar → la sesión persiste al recargar.
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [user, setUser] = useState<User | null>(null);
+  // With Firebase disabled (local/mock) there is no initial state to await.
+  const [ready, setReady] = useState(!firebaseEnabled);
 
-  const login = useCallback((username: string, password: string) => {
-    if (username === VALID_USER && password === VALID_PASSWORD) {
-      localStorage.setItem(TOKEN_KEY, MOCK_TOKEN);
-      setToken(MOCK_TOKEN);
-      return true;
-    }
-    return false;
+  useEffect(() => {
+    if (!firebaseEnabled) return;
+    return subscribe((u) => {
+      setUser(u);
+      setReady(true);
+    });
   }, []);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
+  const login = useCallback(async (email: string, password: string) => {
+    await loginEmail(email, password);
   }, []);
+  const loginWithGoogle = useCallback(async () => {
+    await loginGoogle();
+  }, []);
+  const logout = useCallback(async () => {
+    await fbLogout();
+  }, []);
+
+  // With Firebase disabled, treat the session as authenticated so the mock
+  // dashboard is reachable without a login backend.
+  const isAuthenticated = firebaseEnabled ? user !== null : true;
 
   const value = useMemo(
-    () => ({ isAuthenticated: token !== null, login, logout }),
-    [token, login, logout],
+    () => ({ isAuthenticated, ready, login, loginWithGoogle, logout }),
+    [isAuthenticated, ready, login, loginWithGoogle, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

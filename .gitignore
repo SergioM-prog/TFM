@@ -23,8 +23,10 @@ ml/*/artifacts/*.joblib
 ml/*/artifacts/*.pkl
 mlops/artifacts/
 
-# Vertex AI pipeline compiled YAML (generated)
+# Vertex AI pipeline compiled YAML (generated at compile/deploy time)
 mlops/pipelines/*.yaml
+/training_pipeline.yaml
+/monitoring_pipeline.yaml
 
 # Jupyter notebook checkpoints
 **/.ipynb_checkpoints/
@@ -47,6 +49,9 @@ crash.*.log
 
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/
+
+# Superpowers brainstorming specs and implementation plans (local only)
+docs/superpowers/
 
 # Generated BigQuery load-staging artifacts
 build/

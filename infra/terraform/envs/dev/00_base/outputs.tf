@@ -22,22 +22,3 @@ output "api_sa_email" {
   description = "Email of the backend API Cloud Run runtime service account."
   value       = google_service_account.api.email
 }
-
-output "tfm_backend_sa_email" {
-  description = "Email of the tfm-backend (model/drift) runtime service account."
-  value       = google_service_account.tfm_backend.email
-}
-
-output "tfm_bff_sa_email" {
-  description = "Email of the tfm-frontend/BFF runtime service account."
-  value       = google_service_account.tfm_bff.email
-}
-output "github_wif_provider" {
-  description = "Nombre del provider WIF para el input workload_identity_provider del workflow."
-  value       = google_iam_workload_identity_pool_provider.github.name
-}
-
-output "github_deployer_sa_email" {
-  description = "Email del SA que impersona GitHub Actions."
-  value       = google_service_account.github_deployer.email
-}

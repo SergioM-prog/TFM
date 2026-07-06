@@ -1,4 +1,0 @@
-[
-  {"name": "nombre", "type": "STRING", "mode": "NULLABLE"},
-  {"name": "explicacion", "type": "STRING", "mode": "NULLABLE"}
-]

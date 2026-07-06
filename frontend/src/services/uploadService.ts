@@ -4,6 +4,7 @@
 // developed without a backend.
 
 import { config } from '../config';
+import { apiFetch } from '../lib/api';
 
 export interface SignedUpload {
   batch_id: string;
@@ -59,7 +60,7 @@ function contentTypeOf(file: File): string {
 }
 
 async function requestSignedUrl(modelId: string, file: File): Promise<SignedUpload> {
-  const res = await fetch(`${config.apiBaseUrl}/uploads/sign`, {
+  const res = await apiFetch(`/uploads/sign`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

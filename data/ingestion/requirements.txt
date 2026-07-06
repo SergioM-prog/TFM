@@ -7,3 +7,9 @@ pandas==3.0.3
 # NumPy 2 ("_ARRAY_API not found"). Keep this until pyarrow is bumped to >=16.
 numpy>=1.26,<2
 pyarrow==14.0.0
+# Batch inference in the inbound job: load the champion and score uploads.
+joblib>=1.3
+scikit-learn>=1.3,<1.6
+lightgbm>=4.0
+google-cloud-aiplatform>=1.60
+google-cloud-storage>=2.14
