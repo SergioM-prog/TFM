@@ -33,10 +33,10 @@ export function InferencesPage() {
     <div>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             Histórico de Inferencias
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Datos subidos a inferir por modelo. Cada CSV aparece aquí cuando el ETL termina de
             procesarlo y cargarlo en BigQuery.
           </p>
@@ -44,7 +44,7 @@ export function InferencesPage() {
         <button
           type="button"
           onClick={refresh}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           <RefreshCw size={15} className={loading || refreshing ? 'animate-spin' : undefined} />
           Actualizar
@@ -52,7 +52,7 @@ export function InferencesPage() {
       </header>
 
       {/* Pestañas por modelo */}
-      <div className="mb-6 flex gap-1 border-b border-slate-200">
+      <div className="mb-6 flex gap-1 border-b border-slate-200 dark:border-slate-800">
         {INFERENCE_MODELS.map((m) => (
           <button
             key={m.id}
@@ -60,8 +60,8 @@ export function InferencesPage() {
             onClick={() => setActive(m.id)}
             className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
               active === m.id
-                ? 'border-brand-500 text-brand-700'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-brand-500 text-brand-700 dark:text-brand-300'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             {m.label}
@@ -75,18 +75,18 @@ export function InferencesPage() {
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-44 animate-pulse rounded-xl border border-slate-200 bg-slate-50"
+              className="h-44 animate-pulse rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50"
             />
           ))}
         </div>
       ) : showError ? (
         <Card className="p-8 text-center">
-          <p className="text-sm text-red-600">No se pudo cargar el histórico.</p>
-          <p className="mt-1 text-xs text-slate-400">{error}</p>
+          <p className="text-sm text-red-600 dark:text-red-400">No se pudo cargar el histórico.</p>
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{error}</p>
           <button
             type="button"
             onClick={refresh}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <RefreshCw size={15} />
             Reintentar
@@ -94,13 +94,13 @@ export function InferencesPage() {
         </Card>
       ) : isEmpty ? (
         <Card className="flex flex-col items-center justify-center p-12 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
             <Inbox size={22} />
           </span>
-          <p className="mt-4 text-sm font-medium text-slate-700">
+          <p className="mt-4 text-sm font-medium text-slate-700 dark:text-slate-200">
             Aún no hay inferencias para este modelo
           </p>
-          <p className="mt-1 max-w-sm text-xs text-slate-400">
+          <p className="mt-1 max-w-sm text-xs text-slate-400 dark:text-slate-500">
             Sube un CSV con la acción «Añadir datos» de una tarjeta de modelo. Aparecerá aquí en
             cuanto el ETL lo procese (puede tardar ~1 min).
           </p>

@@ -89,9 +89,9 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
     >
       {!inferenceModelId ? (
         /* La tarjeta no tiene pipeline de ETL detrás (catálogo simulado). */
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
           <AlertCircle className="mt-0.5 shrink-0 text-amber-500" size={18} />
-          <p className="text-sm text-amber-800">
+          <p className="text-sm text-amber-800 dark:text-amber-200">
             Este modelo no tiene un pipeline de ETL asociado, así que aún no admite subir datos para
             inferencia.
           </p>
@@ -99,11 +99,11 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
       ) : submitted ? (
         /* Confirmación: la subida y el scoring ocurren en segundo plano. */
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-emerald-700">
+          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 size={18} />
             <span className="text-sm font-semibold">CSV recibido</span>
           </div>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             El fichero se está subiendo y procesando en segundo plano —puedes seguir el progreso en la
             bandeja de abajo a la derecha—. Cuando el ETL lo cargue en BigQuery (~1&nbsp;min), el lote
             aparecerá en el <span className="font-medium">Histórico de Inferencias</span> con sus
@@ -123,21 +123,21 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-6 py-10 text-center transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+            className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-6 py-10 text-center transition-colors hover:border-brand-300 hover:bg-brand-50/40 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-brand-500/50 dark:hover:bg-brand-500/10"
           >
             {file ? (
               <>
                 <FileSpreadsheet className="text-brand-500" size={32} />
-                <p className="text-sm font-medium text-slate-700">{file.name}</p>
-                <p className="text-xs text-slate-400">Haz clic para cambiar el archivo</p>
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{file.name}</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">Haz clic para cambiar el archivo</p>
               </>
             ) : (
               <>
                 <UploadCloud className="text-slate-400" size={32} />
-                <p className="text-sm font-medium text-slate-600">
+                <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
                   Haz clic para seleccionar un archivo CSV
                 </p>
-                <p className="text-xs text-slate-400">Separador «;» · Formato df_completo_cr.csv</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">Separador «;» · Formato df_completo_cr.csv</p>
               </>
             )}
           </button>

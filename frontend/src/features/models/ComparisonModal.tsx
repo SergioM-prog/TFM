@@ -25,9 +25,9 @@ function bestIndices(nums: number[], higherBetter: boolean): number[] {
 }
 
 const trendIcon: Record<TrendDirection, { cls: string; Icon: typeof TrendingUp }> = {
-  up: { cls: 'text-emerald-600', Icon: TrendingUp },
-  down: { cls: 'text-red-500', Icon: TrendingDown },
-  neutral: { cls: 'text-slate-400', Icon: Minus },
+  up: { cls: 'text-emerald-600 dark:text-emerald-400', Icon: TrendingUp },
+  down: { cls: 'text-red-500 dark:text-red-400', Icon: TrendingDown },
+  neutral: { cls: 'text-slate-400 dark:text-slate-500', Icon: Minus },
 };
 
 export function ComparisonModal({ open, models, onClose }: ComparisonModalProps) {
@@ -69,20 +69,20 @@ export function ComparisonModal({ open, models, onClose }: ComparisonModalProps)
       aria-label="Comparativa de modelos"
     >
       {/* Backdrop */}
-      <div className="absolute inset-0 animate-fade-in bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 animate-fade-in bg-slate-900/40 backdrop-blur-sm dark:bg-black/60" onClick={onClose} />
 
       {/* Panel */}
-      <div className="relative z-10 w-full max-w-4xl animate-modal-pop overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-        <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
+      <div className="relative z-10 w-full max-w-4xl animate-modal-pop overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4 dark:border-slate-800">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Comparativa de modelos</h2>
-            <p className="mt-0.5 text-sm text-slate-500">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Comparativa de modelos</h2>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
               Métricas principales de {models.length} modelos seleccionados
             </p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
             aria-label="Cerrar"
           >
             <X size={20} />
@@ -93,17 +93,17 @@ export function ComparisonModal({ open, models, onClose }: ComparisonModalProps)
           <div className="min-w-[480px]">
             {/* Cabecera de columnas: nombre + estado */}
             <div className="grid items-end gap-3 pb-3" style={gridCols}>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Métrica
               </span>
               {models.map((m) => {
                 const ModeIcon = m.mode === 'streaming' ? Radio : Database;
                 return (
                   <div key={m.id} className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-slate-900" title={m.name}>
+                    <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100" title={m.name}>
                       {m.name}
                     </p>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
+                    <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
                       <ModeIcon size={12} />
                       <span>{m.metrics.activeVersion}</span>
                     </div>
@@ -123,10 +123,10 @@ export function ComparisonModal({ open, models, onClose }: ComparisonModalProps)
               return (
                 <div
                   key={row.label}
-                  className="grid items-center gap-3 border-t border-slate-100 py-3"
+                  className="grid items-center gap-3 border-t border-slate-100 py-3 dark:border-slate-800"
                   style={gridCols}
                 >
-                  <span className="text-sm font-medium text-slate-500">{row.label}</span>
+                  <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{row.label}</span>
                   {cells.map((cell, i) => {
                     const { cls, Icon } = trendIcon[cell.direction];
                     const isBest = best.includes(i);
@@ -134,13 +134,13 @@ export function ComparisonModal({ open, models, onClose }: ComparisonModalProps)
                       <div
                         key={i}
                         className={`rounded-lg px-3 py-2 ${
-                          isBest ? 'bg-brand-50 ring-1 ring-inset ring-brand-100' : ''
+                          isBest ? 'bg-brand-50 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-500/20' : ''
                         }`}
                       >
                         <div className="flex items-center gap-2">
                           <span
                             className={`text-lg font-bold tracking-tight ${
-                              isBest ? 'text-brand-700' : 'text-slate-900'
+                              isBest ? 'text-brand-700 dark:text-brand-300' : 'text-slate-900 dark:text-slate-100'
                             }`}
                           >
                             {cell.value}
@@ -163,20 +163,20 @@ export function ComparisonModal({ open, models, onClose }: ComparisonModalProps)
             })}
 
             {/* Features en alerta (menor = mejor) */}
-            <div className="grid items-center gap-3 border-t border-slate-100 py-3" style={gridCols}>
-              <span className="text-sm font-medium text-slate-500">Features en alerta</span>
+            <div className="grid items-center gap-3 border-t border-slate-100 py-3 dark:border-slate-800" style={gridCols}>
+              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">Features en alerta</span>
               {alertCounts.map((count, i) => {
                 const isBest = bestAlerts.includes(i);
                 return (
                   <div
                     key={i}
                     className={`rounded-lg px-3 py-2 ${
-                      isBest ? 'bg-brand-50 ring-1 ring-inset ring-brand-100' : ''
+                      isBest ? 'bg-brand-50 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-500/20' : ''
                     }`}
                   >
                     <span
                       className={`text-lg font-bold tracking-tight ${
-                        count > 0 ? 'text-amber-600' : 'text-slate-900'
+                        count > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-slate-100'
                       }`}
                     >
                       {count}
@@ -187,10 +187,10 @@ export function ComparisonModal({ open, models, onClose }: ComparisonModalProps)
             </div>
 
             {/* Modo de inferencia */}
-            <div className="grid items-center gap-3 border-t border-slate-100 py-3" style={gridCols}>
-              <span className="text-sm font-medium text-slate-500">Modo</span>
+            <div className="grid items-center gap-3 border-t border-slate-100 py-3 dark:border-slate-800" style={gridCols}>
+              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">Modo</span>
               {models.map((m) => (
-                <span key={m.id} className="text-sm capitalize text-slate-700">
+                <span key={m.id} className="text-sm capitalize text-slate-700 dark:text-slate-200">
                   {m.mode}
                 </span>
               ))}
