@@ -42,3 +42,27 @@ def verify_firebase_token(request: Request) -> dict:
     if not claims or claims.get("iss") != expected_iss:
         raise HTTPException(status_code=401, detail="Invalid token issuer")
     return claims
+
+
+def caller_email(request: Request) -> str:
+    """The verified caller's email (empty in the no-auth local mode)."""
+    return (verify_firebase_token(request).get("email") or "").strip().lower()
+
+
+def require_admin(request: Request) -> str:
+    """Dependency: allow only administrators. Returns the caller's email.
+
+    In local mode (no Firebase configured) auth is a no-op and this passes, so
+    the API stays usable without a full environment.
+    """
+    if not settings.firebase_project_id:
+        return ""
+    email = caller_email(request)
+    if not email:
+        raise HTTPException(status_code=401, detail="Missing caller email")
+
+    from .services import permissions
+
+    if not permissions.is_admin(email):
+        raise HTTPException(status_code=403, detail="Administrator access required")
+    return email

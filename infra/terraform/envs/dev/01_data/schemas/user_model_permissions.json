@@ -1,0 +1,32 @@
+[
+  {
+    "name": "email",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "User email this permission row belongs to (joins app_users.email)."
+  },
+  {
+    "name": "model_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Model id the permission applies to: credit, telco or paysim."
+  },
+  {
+    "name": "can_view",
+    "type": "BOOL",
+    "mode": "REQUIRED",
+    "description": "May see the model and its inferences in the app."
+  },
+  {
+    "name": "can_infer",
+    "type": "BOOL",
+    "mode": "REQUIRED",
+    "description": "May upload new data to run inference on the model."
+  },
+  {
+    "name": "updated_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "When this permission row was last written."
+  }
+]

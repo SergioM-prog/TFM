@@ -5,6 +5,7 @@
 #
 # Optional Google sign-in config (passed through to the container):
 #   GOOGLE_SIGNIN_CLIENT_ID, GOOGLE_SIGNIN_CLIENT_SECRET
+# Optional first-admin bootstrap (dev): ADMIN_BOOTSTRAP_EMAIL
 set -e
 
 IMAGE="tfm-iadata-deployer:latest"
@@ -63,4 +64,5 @@ docker run -it --rm \
   -w /workspace \
   -e GOOGLE_SIGNIN_CLIENT_ID="${GOOGLE_SIGNIN_CLIENT_ID:-}" \
   -e GOOGLE_SIGNIN_CLIENT_SECRET="${GOOGLE_SIGNIN_CLIENT_SECRET:-}" \
+  -e ADMIN_BOOTSTRAP_EMAIL="${ADMIN_BOOTSTRAP_EMAIL:-}" \
   "$IMAGE" bash deploy/run.sh

@@ -69,6 +69,17 @@ module "ds_inbound" {
   labels                     = local.common_label
 }
 
+# Application data: managed users and their per-model permissions (admin panel).
+module "ds_app" {
+  source                     = "../../../modules/bigquery_dataset"
+  project_id                 = var.project_id
+  dataset_id                 = "app_data"
+  location                   = local.bq_location
+  description                = "App users and per-model permissions (admin panel)"
+  delete_contents_on_destroy = local.is_dev
+  labels                     = local.common_label
+}
+
 # ---- Tables ----
 
 module "tbl_matches" {
@@ -161,6 +172,28 @@ module "tbl_inbound_archived" {
   dataset_id          = module.ds_inbound.dataset_id
   table_id            = "inbound_archived"
   schema_file         = "inbound_archived.json"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+}
+
+# Managed users of the app (identity + admin flag).
+module "tbl_app_users" {
+  source              = "../../../modules/bigquery_table"
+  project_id          = var.project_id
+  dataset_id          = module.ds_app.dataset_id
+  table_id            = "app_users"
+  schema_file         = "app_users.json"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+}
+
+# Per-user, per-model permissions (view inferences / run new inferences).
+module "tbl_user_model_permissions" {
+  source              = "../../../modules/bigquery_table"
+  project_id          = var.project_id
+  dataset_id          = module.ds_app.dataset_id
+  table_id            = "user_model_permissions"
+  schema_file         = "user_model_permissions.json"
   deletion_protection = !local.is_dev
   labels              = local.common_label
 }

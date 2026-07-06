@@ -49,3 +49,9 @@ variable "google_signin_client_secret" {
   default     = ""
   sensitive   = true
 }
+
+variable "admin_bootstrap_email" {
+  type        = string
+  description = "Email seeded as the first administrator on deploy (dev bootstrap). Empty disables it."
+  default     = ""
+}
