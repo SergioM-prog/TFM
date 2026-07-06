@@ -1,9 +1,10 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Database, FlaskConical, Boxes, History, Activity,
-  BellRing, Settings, PanelLeftClose, PanelLeft, LogOut, Hexagon,
+  BellRing, Settings, PanelLeftClose, PanelLeft, LogOut, Hexagon, ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { ThemeToggle } from './ThemeToggle';
 
 interface SidebarProps {
@@ -22,6 +23,9 @@ const links = [
   { to: '/ajustes', label: 'Configuración', icon: Settings, end: false },
 ];
 
+// Solo visible para administradores (se añade en el render).
+const adminLink = { to: '/administracion', label: 'Administración', icon: ShieldCheck, end: false };
+
 function cn(...classes: (string | false | undefined)[]): string {
   return classes.filter(Boolean).join(' ');
 }
@@ -29,6 +33,9 @@ function cn(...classes: (string | false | undefined)[]): string {
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const navigate = useNavigate();
   const { logout } = useAuth();
+  const { isAdmin } = usePermissions();
+  // El enlace de administración solo aparece para administradores.
+  const navLinks = isAdmin ? [...links, adminLink] : links;
 
   function handleLogout() {
     logout();
@@ -57,7 +64,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         {/* Navegación */}
         {!collapsed && <p className="px-4 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Navegación</p>}
         <nav className={cn('space-y-1 px-2', collapsed && 'mt-4')}>
-          {links.map(({ to, label, icon: Icon, end }) => (
+          {navLinks.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
