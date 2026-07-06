@@ -34,6 +34,7 @@ export async function getModels(): Promise<Model[]> {
     return structuredClone(mockModels);
   }
   const res = await apiFetch(`/models`);
+  if (!res.ok) throw new Error(`Error cargando modelos (${res.status})`);
   return res.json();
 }
 
