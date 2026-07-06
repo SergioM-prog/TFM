@@ -107,6 +107,22 @@ class DatasetPipelineConfig:
     inherit_champion_params: bool = True
     hp_search: HPSearchSpace = field(default_factory=HPSearchSpace)
 
+    # Estrategia explícita: "inherit" | "search" | "fixed". Si queda vacía se
+    # deriva de inherit_champion_params (compatibilidad). "fixed" usa los
+    # LGBMParams de la config tal cual — útil para lanzar experimentos variados.
+    hp_strategy: str = ""
+
+    # ── Feature engineering aplicado en preprocess_and_split ─────────────────
+    # "baseline" (OrdinalEncoder+imputers) | "scaled" (+StandardScaler)
+    # | "log_scaled" (+arcsinh y StandardScaler)
+    feature_engineering: str = "baseline"
+
+    # ── Ventana móvil de entrenamiento ────────────────────────────────────────
+    # 0 = tabla completa. >0 = entrenar solo con las `train_window_rows` filas
+    # más recientes según el watermark de monitorización (entran X nuevas,
+    # salen X viejas en cada retrain).
+    train_window_rows: int = 0
+
     # ── Drift detection ───────────────────────────────────────────────────────
     drift: DriftConfig = field(default_factory=DriftConfig)
 
@@ -156,6 +172,9 @@ IMPAGO_CREDITO = DatasetPipelineConfig(
     inherit_champion_params = True,
     hp_search               = HPSearchSpace(n_trials=30),
     drift                   = DriftConfig(drift_share_threshold=0.30, min_new_rows=5_000),
+    # ventana móvil: ~2M filas (la tabla tiene ~3.4M); cada retrain desliza
+    # la ventana según los datos ya "llegados" (watermark de monitorización)
+    train_window_rows       = 2_000_000,
 )
 
 TELCO_CHURN = DatasetPipelineConfig(
@@ -174,7 +193,11 @@ TELCO_CHURN = DatasetPipelineConfig(
     hp_search               = HPSearchSpace(
         n_estimators_max=800, num_leaves_max=100, n_trials=25
     ),
-    drift = DriftConfig(drift_share_threshold=0.25, min_new_rows=1_000),
+    # tabla de 7k filas: batches de 2k para poder ejecutar varias rondas de
+    # monitorización antes de agotar la tabla
+    drift = DriftConfig(drift_share_threshold=0.25, min_new_rows=1_000,
+                        monitoring_batch_size=2_000),
+    train_window_rows = 5_000,
 )
 
 PAYSIM_FRAUD = DatasetPipelineConfig(
@@ -191,6 +214,7 @@ PAYSIM_FRAUD = DatasetPipelineConfig(
         num_leaves_min=64, num_leaves_max=300, n_trials=40
     ),
     drift = DriftConfig(drift_share_threshold=0.20, min_new_rows=10_000),
+    train_window_rows = 300_000,
 )
 
 # Mapa global: acceso por nombre desde CLI o Cloud Scheduler

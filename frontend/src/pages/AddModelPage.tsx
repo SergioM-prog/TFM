@@ -33,15 +33,15 @@ export function AddModelPage() {
     <div>
       <button
         onClick={() => navigate('/')}
-        className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-800"
+        className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-slate-400 transition-colors hover:text-slate-200"
       >
         <ArrowLeft size={16} />
         Volver al Dashboard
       </button>
 
       <header className="mb-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Añadir Nuevo Modelo</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-50">Añadir Nuevo Modelo</h1>
+        <p className="mt-1 text-sm text-slate-400">
           Elige la modalidad de despliegue para tu modelo de IA.
         </p>
       </header>

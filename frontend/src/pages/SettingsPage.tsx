@@ -24,10 +24,10 @@ export function SettingsPage() {
   return (
     <div>
       <header className="mb-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ajustes</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-50">Ajustes</h1>
+        <p className="mt-1 text-sm text-slate-400">
           Configuración del panel. La conexión a la API se define por variables de entorno
-          (<code className="rounded bg-slate-100 px-1 py-0.5 text-xs">VITE_API_BASE_URL</code>),
+          (<code className="rounded bg-slate-100 px-1 py-0.5 text-xs text-slate-700">VITE_API_BASE_URL</code>),
           lista para el despliegue en GCP.
         </p>
       </header>

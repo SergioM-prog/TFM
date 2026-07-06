@@ -33,10 +33,10 @@ export function InferencesPage() {
     <div>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-50">
             Histórico de Inferencias
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-400">
             Datos subidos a inferir por modelo. Cada CSV aparece aquí cuando el ETL termina de
             procesarlo y cargarlo en BigQuery.
           </p>
@@ -44,7 +44,7 @@ export function InferencesPage() {
         <button
           type="button"
           onClick={refresh}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800"
         >
           <RefreshCw size={15} className={loading || refreshing ? 'animate-spin' : undefined} />
           Actualizar
@@ -61,7 +61,7 @@ export function InferencesPage() {
             className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
               active === m.id
                 ? 'border-brand-500 text-brand-700'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             {m.label}

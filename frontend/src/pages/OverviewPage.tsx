@@ -3,36 +3,14 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Boxes, TrendingUp, BarChart3, Bell, CalendarDays, ArrowRight,
-  CheckCircle2, AlertTriangle, Info, RefreshCw,
+  CheckCircle2, AlertTriangle, RefreshCw, FlaskConical,
 } from 'lucide-react';
-import { Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, CartesianGrid } from 'recharts';
-import { Sparkline } from '../components/charts/Sparkline';
-import {
-  fetchModelDrift, fetchModelPerformance, driftLevel,
-  type ModelDrift, type PerfPoint,
-} from '../services/overviewService';
-import type { MetricPoint } from '../types/model';
+import { Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, CartesianGrid, ReferenceLine } from 'recharts';
+import { ProjectSelect } from '../components/ui/ProjectSelect';
+import { useProject } from '../context/ProjectContext';
+import { getProjectOverview, type ProjectOverview } from '../services/projectsService';
 
-// Modelos monitorizados (ids reales del backend). Solo 'credit-risk' tiene
-// monitorización de drift conectada hoy; el resto se muestra "sin datos".
-const MONITORED = [
-  { id: 'credit-risk', label: 'credit_score_model' },
-  { id: 'churn', label: 'churn_model' },
-  { id: 'fraud', label: 'fraud_detection_model' },
-];
-
-const LEVEL_BADGE: Record<string, { text: string; cls: string }> = {
-  low:      { text: 'Bajo',     cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' },
-  moderate: { text: 'Moderado', cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/30' },
-  high:     { text: 'Alto',     cls: 'bg-red-500/15 text-red-300 ring-red-500/30' },
-  none:     { text: 'Sin datos', cls: 'bg-slate-600/20 text-slate-400 ring-slate-600/30' },
-};
-
-const LEVEL_COLOR: Record<string, string> = {
-  low: '#34d399', moderate: '#fbbf24', high: '#f87171', none: '#64748b',
-};
-
-function fmtAgo(iso: string | null): string {
+function fmtAgo(iso: string | null | undefined): string {
   if (!iso) return '—';
   const diff = Date.now() - new Date(iso).getTime();
   const h = Math.floor(diff / 3.6e6);
@@ -41,12 +19,15 @@ function fmtAgo(iso: string | null): string {
   return `hace ${Math.floor(h / 24)} d`;
 }
 
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 // ── Bloques UI ────────────────────────────────────────────────────────────
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-slate-100">{title}</h2>
         {action}
       </div>
@@ -70,40 +51,50 @@ function Kpi({ icon, label, value, hint, hintCls, accent }: {
   );
 }
 
+// Sin h-full: con él, el recuadro punteado sumaba la altura del título del
+// panel y desbordaba la tarjeta cuando el grid estiraba la fila.
 function EmptyState({ note }: { note: string }) {
   return (
-    <div className="flex h-full min-h-[180px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-900/40 px-6 py-10 text-center">
+    <div className="flex min-h-[180px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-900/40 px-6 py-10 text-center">
       <BarChart3 className="mb-2 text-slate-600" size={22} />
       <p className="text-sm text-slate-400">{note}</p>
     </div>
   );
 }
 
+const CHART_TOOLTIP = {
+  contentStyle: { background: '#0f172a', border: '1px solid #334155', borderRadius: 8, fontSize: 12 },
+  labelStyle: { color: '#94a3b8' },
+};
+
 // ── Página ──────────────────────────────────────────────────────────────
 
 export function OverviewPage() {
-  const [drift, setDrift] = useState<Record<string, ModelDrift | null>>({});
-  const [perf, setPerf] = useState<PerfPoint[] | null>(null);
+  const { selected } = useProject();
+  const [data, setData] = useState<ProjectOverview | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    Promise.all(MONITORED.map((m) => fetchModelDrift(m.id)))
-      .then((results) => {
-        if (!active) return;
-        const map: Record<string, ModelDrift | null> = {};
-        MONITORED.forEach((m, i) => { map[m.id] = results[i]; });
-        setDrift(map);
-      })
+    setLoading(true);
+    getProjectOverview(selected.id)
+      .then((d) => { if (active) setData(d); })
       .finally(() => { if (active) setLoading(false); });
-    fetchModelPerformance('credit-risk').then((p) => { if (active) setPerf(p); });
     return () => { active = false; };
-  }, []);
+  }, [selected.id]);
 
-  const driftedModels = MONITORED.filter((m) => drift[m.id]?.driftDetected).length;
-  const withData = MONITORED.filter((m) => drift[m.id]?.available).length;
-  const activeAlerts = driftedModels; // derivado de drift real (aún sin sistema de alertas propio)
-  const lastEval = MONITORED.map((m) => drift[m.id]?.evaluatedAt).filter(Boolean).sort().pop() ?? null;
+  const drift = data?.drift;
+  const perf = data?.performance;
+  const experiments = data?.experiments.latest ?? [];
+  const lastEval = drift?.latest?.evaluated_at ?? perf?.latest?.evaluated_at ?? null;
+
+  const perfSeries = [...(perf?.history ?? [])]
+    .sort((a, b) => a.evaluated_at.localeCompare(b.evaluated_at))
+    .map((p) => ({ label: fmtDate(p.evaluated_at), rocAuc: p.roc_auc, f1: p.f1_score }));
+
+  const driftSeries = [...(drift?.history ?? [])]
+    .sort((a, b) => a.evaluated_at.localeCompare(b.evaluated_at))
+    .map((r) => ({ label: fmtDate(r.evaluated_at), share: r.share_drifted }));
 
   return (
     <div className="space-y-6">
@@ -111,54 +102,55 @@ export function OverviewPage() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-50">Resumen del Sistema</h1>
-          <p className="mt-1 text-sm text-slate-400">Vista general del estado de tus modelos y pipelines</p>
+          <p className="mt-1 text-sm text-slate-400">Estado del proyecto seleccionado: modelos, drift y experimentos</p>
         </div>
-        <div className="flex items-center gap-4 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-1.5 font-medium text-emerald-300 ring-1 ring-emerald-500/30">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Entorno: Producción
-          </span>
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <ProjectSelect />
           <span className="inline-flex items-center gap-1.5 text-slate-500">
-            <RefreshCw size={13} /> Última actualización: {fmtAgo(lastEval)}
+            <RefreshCw size={13} /> Última evaluación: {fmtAgo(lastEval)}
           </span>
         </div>
       </header>
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <Kpi icon={<Boxes size={16} />} label="Modelos en Producción" value={MONITORED.length}
-          hint="crédito, churn, fraude" accent="bg-violet-500/15 text-violet-300" />
-        <Kpi icon={<TrendingUp size={16} />} label="Inferencias (hoy)" value="—"
-          hint="sin fuente conectada" accent="bg-sky-500/15 text-sky-300" />
-        <Kpi icon={<BarChart3 size={16} />} label="Data Drift (modelos)"
-          value={loading ? '…' : `${driftedModels}/${MONITORED.length}`}
-          hint={withData ? `${withData} con monitorización` : 'sin datos'} accent="bg-fuchsia-500/15 text-fuchsia-300" />
-        <Kpi icon={<Bell size={16} />} label="Alertas Activas" value={loading ? '…' : activeAlerts}
-          hint={activeAlerts ? 'Requiere atención' : 'todo estable'}
-          hintCls={activeAlerts ? 'text-red-400' : undefined} accent="bg-red-500/15 text-red-300" />
-        <Kpi icon={<CalendarDays size={16} />} label="Última Evaluación" value={fmtAgo(lastEval)}
-          hint="monitorización de drift" accent="bg-amber-500/15 text-amber-300" />
+        <Kpi icon={<Boxes size={16} />} label="Modelo" value={selected.model_display_name}
+          hint={`tabla ${selected.bq_table}`} accent="bg-violet-500/15 text-violet-300" />
+        <Kpi icon={<TrendingUp size={16} />} label="ROC-AUC (producción)"
+          value={loading ? '…' : perf?.latest?.roc_auc?.toFixed(3) ?? '—'}
+          hint={perf?.latest ? `versión ${perf.latest.model_version}` : 'sin evaluaciones'}
+          accent="bg-sky-500/15 text-sky-300" />
+        <Kpi icon={<BarChart3 size={16} />} label="Data Drift"
+          value={loading ? '…' : drift?.latest ? `${Math.round(drift.latest.share_drifted * 100)}%` : '—'}
+          hint={drift?.latest ? `${drift.latest.n_drifted}/${drift.latest.n_features} features (umbral ${Math.round((drift.threshold) * 100)}%)` : 'sin monitorización'}
+          hintCls={drift?.alert ? 'text-red-400' : undefined}
+          accent="bg-fuchsia-500/15 text-fuchsia-300" />
+        <Kpi icon={<Bell size={16} />} label="Estado"
+          value={loading ? '…' : drift?.alert || perf?.latest?.alert_triggered ? 'Alerta' : 'Estable'}
+          hint={drift?.alert ? 'drift sobre el umbral' : perf?.latest?.alert_triggered ? 'rendimiento degradado' : 'todo en orden'}
+          hintCls={drift?.alert || perf?.latest?.alert_triggered ? 'text-red-400' : undefined}
+          accent="bg-red-500/15 text-red-300" />
+        <Kpi icon={<CalendarDays size={16} />} label="Inferencias" value={loading ? '…' : data?.inference.n_batches ?? 0}
+          hint={data?.inference.n_rows ? `${data.inference.n_rows.toLocaleString()} filas · ${fmtAgo(data.inference.last_uploaded_at)}` : 'sin lotes subidos'}
+          accent="bg-amber-500/15 text-amber-300" />
       </div>
 
       {/* Fila: rendimiento + drift */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel
           title="Rendimiento de Modelos en Producción"
-          action={<span className="text-xs text-slate-500">ROC-AUC · monitorizado sobre datos actuales</span>}
+          action={<span className="text-xs text-slate-500">ROC-AUC / F1 · ml_monitoring.model_performance</span>}
         >
-          {perf == null ? (
-            <EmptyState note="Conecta la API para ver el rendimiento monitorizado." />
-          ) : perf.length === 0 ? (
-            <EmptyState note="Aún sin evaluaciones. Ejecuta mlops/scripts/evaluate_performance.py para el primer punto real." />
-          ) : perf.length >= 2 ? (
+          {!perf?.available ? (
+            <EmptyState note={loading ? 'Cargando…' : 'Aún sin evaluaciones de producción para este proyecto. Ejecuta el pipeline de monitorización para generar la serie.'} />
+          ) : perfSeries.length >= 2 ? (
             <ResponsiveContainer width="100%" height={260}>
-              <LineChart
-                data={perf.map((p) => ({ label: new Date(p.evaluatedAt).toLocaleDateString(), rocAuc: p.rocAuc, f1: p.f1 }))}
-                margin={{ top: 8, right: 12, bottom: 0, left: -8 }}
-              >
+              <LineChart data={perfSeries} margin={{ top: 8, right: 12, bottom: 0, left: -8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={{ stroke: '#334155' }} />
                 <YAxis domain={[0, 1]} tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={false} width={36} />
-                <RTooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: '#94a3b8' }} />
+                <RTooltip {...CHART_TOOLTIP} />
+                <ReferenceLine y={perf.min_auc_threshold} stroke="#f87171" strokeDasharray="4 4" />
                 <Line type="monotone" dataKey="rocAuc" name="ROC-AUC" stroke="#a78bfa" strokeWidth={2.5} dot={{ r: 3 }} />
                 <Line type="monotone" dataKey="f1" name="F1" stroke="#34d399" strokeWidth={2} dot={{ r: 3 }} />
               </LineChart>
@@ -167,9 +159,10 @@ export function OverviewPage() {
             <div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                 {([
-                  ['ROC-AUC', perf[0].rocAuc], ['F1', perf[0].f1], ['Precisión', perf[0].precision],
-                  ['Recall', perf[0].recall], ['Accuracy', perf[0].accuracy],
-                ] as [string, number | null][]).map(([k, v]) => (
+                  ['ROC-AUC', perf.latest?.roc_auc], ['F1', perf.latest?.f1_score],
+                  ['Precisión', perf.latest?.precision], ['Recall', perf.latest?.recall],
+                  ['Accuracy', perf.latest?.accuracy],
+                ] as [string, number | null | undefined][]).map(([k, v]) => (
                   <div key={k} className="rounded-lg border border-slate-800 bg-slate-900/40 p-3 text-center">
                     <p className="text-xs text-slate-400">{k}</p>
                     <p className="mt-1 text-xl font-bold text-slate-50">{v == null ? '—' : v.toFixed(3)}</p>
@@ -177,67 +170,60 @@ export function OverviewPage() {
                 ))}
               </div>
               <p className="mt-3 text-xs text-slate-500">
-                credit_score_model · {perf[0].modelVersion} · {perf[0].nSamples?.toLocaleString()} muestras · monitorizado sobre datos actuales. La serie se acumula con cada evaluación/retrain.
+                {selected.model_display_name} · {perf.latest?.model_version} · {perf.latest?.n_samples?.toLocaleString()} muestras. La serie se acumula con cada ejecución de la monitorización.
               </p>
             </div>
           )}
         </Panel>
 
         <Panel
-          title="Data Drift por Modelo"
+          title="Evolución del Data Drift"
           action={<Link to="/monitorizacion" className="inline-flex items-center gap-1 text-xs font-medium text-violet-400 hover:text-violet-300">Ver monitoreo detallado <ArrowRight size={13} /></Link>}
         >
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-800 text-left text-xs font-medium text-slate-500">
-                  <th className="pb-2">Modelo</th>
-                  <th className="pb-2">Drift Global (PSI)</th>
-                  <th className="pb-2">Estado</th>
-                  <th className="pb-2 text-right">Tendencia</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {MONITORED.map((m) => {
-                  const d = drift[m.id];
-                  const level = driftLevel(d?.available ? d.globalPsi : null);
-                  const badge = LEVEL_BADGE[level];
-                  const series: MetricPoint[] = (d?.features ?? [])
-                    .filter((f) => f.drift_score != null)
-                    .slice(0, 12)
-                    .map((f, i) => ({ label: f.feature ?? `f${i}`, value: f.drift_score as number }));
-                  return (
-                    <tr key={m.id} className="text-slate-300">
-                      <td className="py-3 font-medium text-slate-200">{m.label}</td>
-                      <td className="py-3">
-                        {d?.available && d.globalPsi != null
-                          ? <span className={level === 'high' ? 'text-red-400' : 'text-slate-200'}>{d.globalPsi.toFixed(2)}</span>
-                          : <span className="text-slate-600">—</span>}
-                      </td>
-                      <td className="py-3">
-                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${badge.cls}`}>{badge.text}</span>
-                      </td>
-                      <td className="py-3">
-                        <div className="ml-auto w-28">
-                          {series.length
-                            ? <Sparkline data={series} color={LEVEL_COLOR[level]} height={32} />
-                            : <span className="block text-right text-xs text-slate-600">sin datos</span>}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {loading && <p className="mt-3 text-xs text-slate-500">Cargando drift real…</p>}
+          {!drift?.available ? (
+            <EmptyState note={loading ? 'Cargando…' : 'Sin ejecuciones de monitorización para este proyecto todavía.'} />
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={driftSeries} margin={{ top: 8, right: 12, bottom: 0, left: -8 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={{ stroke: '#334155' }} />
+                <YAxis domain={[0, 1]} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={false} width={40} />
+                <RTooltip {...CHART_TOOLTIP} formatter={(v: number) => `${Math.round(v * 100)}%`} />
+                <ReferenceLine y={drift.threshold} stroke="#f87171" strokeDasharray="4 4" label={{ value: 'umbral', fill: '#f87171', fontSize: 10, position: 'insideTopRight' }} />
+                <Line type="monotone" dataKey="share" name="% features con drift" stroke="#e879f9" strokeWidth={2.5} dot={{ r: 3 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </Panel>
       </div>
 
       {/* Fila: experimentos + actividad */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel title="Últimos Experimentos">
-          <EmptyState note="Sin registro de experimentos conectado. Falta una tabla/servicio de runs de entrenamiento (Vertex Pipelines) para poblar esta vista." />
+        <Panel
+          title="Últimos Experimentos"
+          action={<Link to="/experimentos" className="inline-flex items-center gap-1 text-xs font-medium text-violet-400 hover:text-violet-300">Ver todos <ArrowRight size={13} /></Link>}
+        >
+          {experiments.length === 0 ? (
+            <EmptyState note={loading ? 'Cargando…' : 'Sin entrenamientos registrados aún para este proyecto.'} />
+          ) : (
+            <ul className="divide-y divide-slate-800/70">
+              {experiments.map((e) => (
+                <li key={e.run_id} className="flex items-center gap-3 py-3">
+                  <FlaskConical size={16} className="shrink-0 text-violet-400" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-200">
+                      {e.feature_engineering ?? 'baseline'} · {e.hp_strategy ?? '—'}
+                      {e.model_version && <span className="ml-2 rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] text-violet-300">v{e.model_version}</span>}
+                    </p>
+                    <p className="text-xs text-slate-500">{fmtAgo(e.created_at)} · {e.n_train_rows?.toLocaleString() ?? '—'} filas</p>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold text-slate-100">
+                    {e.roc_auc != null ? `AUC ${e.roc_auc.toFixed(3)}` : '—'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
 
         <Panel title="Actividad Reciente">
@@ -248,36 +234,45 @@ export function OverviewPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <p className="text-sm font-medium text-slate-200">Monitorización de drift completada</p>
-                    <span className="shrink-0 text-xs text-slate-500">{fmtAgo(lastEval)}</span>
+                    <span className="shrink-0 text-xs text-slate-500">{fmtAgo(drift?.latest?.evaluated_at)}</span>
                   </div>
                   <p className="text-xs text-slate-400">
-                    credit_score_model: {drift['credit-risk']?.nDrifted}/{drift['credit-risk']?.nFeatures} features con drift (PSI)
+                    {selected.model_display_name}: {drift?.latest?.n_drifted}/{drift?.latest?.n_features} features con drift (PSI)
                   </p>
                 </div>
               </li>
-              {drift['credit-risk']?.driftDetected && (
+              {drift?.alert && (
                 <li className="flex gap-3">
                   <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-400" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium text-slate-200">Data drift detectado</p>
-                      <span className="shrink-0 text-xs text-slate-500">{fmtAgo(lastEval)}</span>
+                      <p className="text-sm font-medium text-slate-200">Data drift por encima del umbral</p>
+                      <span className="shrink-0 text-xs text-slate-500">{fmtAgo(drift?.latest?.evaluated_at)}</span>
                     </div>
-                    <p className="text-xs text-slate-400">Drift por encima del umbral en credit_score_model</p>
+                    <p className="text-xs text-slate-400">
+                      Revisa las <Link to="/alertas" className="text-violet-400 hover:text-violet-300">alertas</Link> y considera reentrenar.
+                    </p>
                   </div>
                 </li>
               )}
-              <li className="flex gap-3">
-                <Info size={18} className="mt-0.5 shrink-0 text-sky-400" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-slate-400">
-                    El resto del feed (entrenamientos, despliegues, inferencias) se conectará cuando haya un registro de actividad.
-                  </p>
-                </div>
-              </li>
+              {experiments[0] && (
+                <li className="flex gap-3">
+                  <FlaskConical size={18} className="mt-0.5 shrink-0 text-sky-400" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-sm font-medium text-slate-200">Entrenamiento completado</p>
+                      <span className="shrink-0 text-xs text-slate-500">{fmtAgo(experiments[0].created_at)}</span>
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      {experiments[0].feature_engineering} · AUC {experiments[0].roc_auc?.toFixed(3) ?? '—'}
+                      {experiments[0].registered ? ' · registrado en Model Registry' : ''}
+                    </p>
+                  </div>
+                </li>
+              )}
             </ul>
           ) : (
-            <EmptyState note="Sin actividad conectada todavía. Ejecuta el pipeline de monitorización para ver eventos reales aquí." />
+            <EmptyState note={loading ? 'Cargando…' : 'Sin actividad todavía. Ejecuta el pipeline de monitorización para ver eventos reales aquí.'} />
           )}
         </Panel>
       </div>

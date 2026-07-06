@@ -34,9 +34,6 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
     navigate('/login', { replace: true });
   }
 
-  const selectCls =
-    'w-full rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 text-sm text-slate-200 focus:border-violet-500 focus:outline-none';
-
   return (
     <aside
       className={cn(
@@ -78,40 +75,6 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           ))}
         </nav>
 
-        {/* Filtros rápidos (visuales — pendientes de cablear a un filtro global) */}
-        {!collapsed && (
-          <div className="mt-6 space-y-3 px-4">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Filtros rápidos</p>
-            <div>
-              <label className="mb-1 block text-xs text-slate-400">Dataset</label>
-              <select className={selectCls} defaultValue="all">
-                <option value="all">Todos</option>
-                <option value="credit">credit_scoring</option>
-                <option value="telco">churn_data</option>
-                <option value="paysim">fraud_data</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-slate-400">Modelo</label>
-              <select className={selectCls} defaultValue="all">
-                <option value="all">Todos</option>
-                <option value="credit-risk">credit_score_model</option>
-                <option value="churn">churn_model</option>
-                <option value="fraud">fraud_detection_model</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-slate-400">Rango de fechas</label>
-              <input type="date" className={selectCls} />
-            </div>
-            <button
-              type="button"
-              className="w-full rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-600 px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-            >
-              Aplicar filtros
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Footer: usuario + colapsar */}

@@ -26,7 +26,10 @@ _SCI_STACK = [
 
 @component(
     base_image=_BASE_IMAGE,
-    packages_to_install=_SCI_STACK + ["google-cloud-bigquery[pandas]>=3.20"],
+    packages_to_install=_SCI_STACK + [
+        "google-cloud-bigquery[pandas]>=3.20",
+        "google-cloud-storage>=2.16",
+    ],
 )
 def extract_from_bigquery(
     project_id: str,
@@ -35,21 +38,49 @@ def extract_from_bigquery(
     target_col: str,
     sim_fraction: float,
     random_state: int,
+    train_window_rows: int,
+    window_watermark_gcs_uri: str,
     train_test_data: Output[Dataset],
     simulation_data: Output[Dataset],
-) -> None:
+) -> int:
     """
     Lee la tabla dbt-limpia de BigQuery y separa el conjunto de simulación (20%)
     del conjunto train+test (80%). La separación es aleatoria y estratificada
     para mantener la misma tasa de default en ambas particiones.
     Exporta dos artefactos Parquet al artefact store de Vertex AI.
+
+    Ventana móvil: si train_window_rows > 0, en lugar de la tabla completa se
+    entrena con las `train_window_rows` filas más recientes según el watermark
+    de monitorización (filas de producción ya "llegadas"). Al avanzar el
+    watermark en X filas, la ventana desliza X: entran X nuevas, salen X viejas.
+    Devuelve el offset inicial de la ventana usada (0 si tabla completa).
     """
-    from google.cloud import bigquery
+    import json
+    from google.cloud import bigquery, storage
     import pandas as pd
     from sklearn.model_selection import train_test_split
 
     client = bigquery.Client(project=project_id)
-    query = f"SELECT * FROM `{project_id}.{bq_dataset}.{bq_table}`"
+    table_ref = f"`{project_id}.{bq_dataset}.{bq_table}`"
+
+    window_offset = 0
+    if train_window_rows > 0:
+        arrived = 0
+        if window_watermark_gcs_uri:
+            bkt, path = window_watermark_gcs_uri.replace("gs://", "").split("/", 1)
+            blob = storage.Client(project=project_id).bucket(bkt).blob(path)
+            if blob.exists():
+                arrived = json.loads(blob.download_as_text()).get("offset", 0)
+        total = client.get_table(f"{project_id}.{bq_dataset}.{bq_table}").num_rows
+        # ventana que termina en la última fila "llegada", sin salirse de la tabla
+        window_offset = max(0, min(arrived, total - train_window_rows))
+        query = (f"SELECT * FROM {table_ref} "
+                 f"LIMIT {train_window_rows} OFFSET {window_offset}")
+        print(f"[VENTANA MÓVIL] filas llegadas={arrived:,}, total={total:,} "
+              f"→ ventana [{window_offset:,}, {window_offset + train_window_rows:,})")
+    else:
+        query = f"SELECT * FROM {table_ref}"
+
     print(f"Ejecutando query: {query}")
     df = client.query(query).to_dataframe()
     print(f"Filas cargadas: {len(df):,}")
@@ -66,6 +97,7 @@ def extract_from_bigquery(
 
     print(f"Train+Test: {len(df_traintest):,} filas")
     print(f"Simulación: {len(df_sim):,} filas — exportado para monitorización")
+    return window_offset
 
 
 @component(
@@ -78,6 +110,7 @@ def preprocess_and_split(
     cat_cols_json: str,
     test_fraction: float,
     random_state: int,
+    feature_engineering: str,
     train_data: Output[Dataset],
     test_data: Output[Dataset],
     preprocessor_artifact: Output[Model],
@@ -87,6 +120,13 @@ def preprocess_and_split(
       - OrdinalEncoder para categóricas (unknown → -1)
       - SimpleImputer mediana para numéricas
       - SimpleImputer moda para categóricas
+
+    Variantes de feature engineering (parámetro `feature_engineering`):
+      - "baseline":   lo anterior tal cual
+      - "scaled":     + StandardScaler sobre las numéricas
+      - "log_scaled": + arcsinh (log con signo, definido en negativos)
+                      y StandardScaler sobre las numéricas
+
     Serializa el preprocesador ajustado como artefacto para reutilizarlo
     en inferencia y en el endpoint de Vertex AI.
     """
@@ -98,7 +138,7 @@ def preprocess_and_split(
     from sklearn.compose import ColumnTransformer
     from sklearn.impute import SimpleImputer
     from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import OrdinalEncoder
+    from sklearn.preprocessing import OrdinalEncoder, StandardScaler, FunctionTransformer
     from sklearn.model_selection import train_test_split
 
     df = pd.read_parquet(train_test_data.path)
@@ -125,8 +165,18 @@ def preprocess_and_split(
         ("encoder", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)),
     ])
 
+    num_steps = [("imputer", SimpleImputer(strategy="median"))]
+    if feature_engineering == "log_scaled":
+        # np.arcsinh ≈ log con signo; picklable y definido en toda la recta
+        num_steps.append(("log", FunctionTransformer(np.arcsinh)))
+    if feature_engineering in ("scaled", "log_scaled"):
+        num_steps.append(("scaler", StandardScaler()))
+    numeric_transformer = Pipeline(num_steps)
+    print(f"Feature engineering: {feature_engineering} "
+          f"(pasos numéricos: {[s for s, _ in num_steps]})")
+
     preprocessor = ColumnTransformer([
-        ("num", SimpleImputer(strategy="median"), NUM_COLS),
+        ("num", numeric_transformer, NUM_COLS),
         ("cat", categorical_transformer, CAT_COLS),
     ], remainder="drop")
 
@@ -163,8 +213,8 @@ def train_lightgbm(
     learning_rate: float,
     num_leaves: int,
     random_state: int,
-    # Estrategia B
-    inherit_champion_params: bool,
+    # Estrategia de hiperparámetros: "inherit" | "search" | "fixed"
+    hp_strategy: str,
     model_display_name: str,
     project_id: str,
     region: str,
@@ -172,18 +222,20 @@ def train_lightgbm(
     model_artifact: Output[Model],
 ) -> None:
     """
-    Entrena LightGBM con Estrategia B de hiperparámetros:
+    Entrena LightGBM con estrategia de hiperparámetros configurable:
 
-    inherit_champion_params=True  → retrain urgente (drift detectado):
+    "inherit" → retrain urgente (drift detectado):
         Lee los parámetros del modelo champion en Vertex AI Model Registry.
         Si no existe champion, usa los valores de referencia de la config.
-        Tiempo estimado: 30-60 min.
 
-    inherit_champion_params=False → retrain periódico planificado:
+    "search"  → retrain periódico planificado:
         Búsqueda Bayesiana completa con Optuna TPE sobre el espacio definido
-        en HPSearchSpace. Tiempo estimado: 1-2 h según n_trials.
+        en HPSearchSpace.
 
-    En ambos casos guarda lgbm_params.json en el artifact dir para que
+    "fixed"   → usa exactamente los hiperparámetros recibidos (experimentos
+        con params explícitos, sin herencia ni búsqueda).
+
+    En todos los casos guarda lgbm_params.json en el artifact dir para que
     el siguiente retrain pueda leer los parámetros usados.
     """
     import json
@@ -212,9 +264,9 @@ def train_lightgbm(
     res_lr     = learning_rate
     res_leaves = num_leaves
     res_mcs    = 50
-    param_source = "config_fallback"
+    param_source = "fixed" if hp_strategy == "fixed" else "config_fallback"
 
-    if inherit_champion_params:
+    if hp_strategy == "inherit":
         # Intentar heredar params del champion en Model Registry
         try:
             from google.cloud import aiplatform, storage as gcs_storage
@@ -255,7 +307,7 @@ def train_lightgbm(
         except Exception as exc:
             print(f"[INHERIT] Error leyendo champion ({exc}) → usando config")
 
-    else:
+    elif hp_strategy == "search":
         # Búsqueda Bayesiana completa con Optuna TPE
         import optuna
         optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -346,6 +398,7 @@ def train_lightgbm(
         "num_leaves":        res_leaves,
         "min_child_samples": res_mcs,
         "param_source":      param_source,
+        "n_train_rows":      int(len(df)),
     }
     (out_dir / "lgbm_params.json").write_text(json.dumps(resolved_params, indent=2))
     print(f"Params guardados en artifact dir para herencia futura")
@@ -393,6 +446,7 @@ def evaluate_model(
     metrics.log_metric("gini", gini)
     metrics.log_metric("optimal_threshold", opt_thr)
     metrics.log_metric("passes_threshold", int(auc >= min_auc_threshold))
+    metrics.log_metric("n_test_rows", int(len(df)))
 
     # Persistir umbral en el directorio del modelo para que register_model lo lea
     import json
@@ -514,7 +568,76 @@ def register_model_to_registry(
         print("  Ya existe un champion → esta versión queda solo como 'challenger' "
               "(promoción = decisión manual)")
 
-    return model.resource_name
+    # "resource_name@version" para que log_training_run pueda extraer la versión
+    return f"{model.resource_name.split('@')[0]}@{model.version_id}"
+
+
+@component(
+    base_image=_BASE_IMAGE,
+    packages_to_install=_SCI_STACK + ["google-cloud-bigquery>=3.20"],
+)
+def log_training_run(
+    model_artifact: Input[Model],
+    metrics: Input[Metrics],
+    registered_model: str,          # "resource_name@version" o "" si no pasó el umbral
+    project_id: str,
+    model_name: str,                # cfg.name, p.ej. "impago_credito"
+    feature_engineering: str,
+    hp_strategy: str,
+    train_window_rows: int,
+    train_offset_rows: int,
+    pipeline_job: str,
+) -> None:
+    """
+    Registra el experimento (hiperparámetros usados, feature engineering,
+    ventana de datos y métricas) en ml_monitoring.training_runs para que el
+    frontend pueda listar el histórico de entrenamientos por proyecto.
+    """
+    import json
+    import uuid
+    from datetime import datetime, timezone
+    from pathlib import Path
+    from google.cloud import bigquery
+
+    params_path = Path(model_artifact.path) / "lgbm_params.json"
+    params = json.loads(params_path.read_text()) if params_path.exists() else {}
+    n_train = params.pop("n_train_rows", None)
+    param_source = params.pop("param_source", None)
+
+    md = metrics.metadata
+    row = {
+        "run_id":              uuid.uuid4().hex,
+        "model_name":          model_name,
+        "created_at":          datetime.now(timezone.utc).isoformat(),
+        "feature_engineering": feature_engineering,
+        "hp_strategy":         hp_strategy,
+        "param_source":        param_source,
+        "hyperparams":         json.dumps(params),
+        "roc_auc":             md.get("roc_auc"),
+        "average_precision":   md.get("average_precision"),
+        "gini":                md.get("gini"),
+        "optimal_threshold":   md.get("optimal_threshold"),
+        "n_train_rows":        int(n_train) if n_train is not None else None,
+        # los metadata de KFP llegan como float; BQ INT64 exige enteros
+        "n_test_rows":         int(md["n_test_rows"]) if md.get("n_test_rows") is not None else None,
+        "train_window_rows":   train_window_rows,
+        "train_offset_rows":   train_offset_rows,
+        "registered":          bool(registered_model),
+        "model_version":       registered_model.split("@")[-1] if registered_model else None,
+        "pipeline_job":        pipeline_job,
+    }
+
+    # El logging del experimento no debe tumbar un entrenamiento ya completado
+    # (p.ej. si la SA del pipeline no tiene permiso de escritura en ml_monitoring).
+    table_id = f"{project_id}.ml_monitoring.training_runs"
+    try:
+        errors = bigquery.Client(project=project_id).insert_rows_json(table_id, [row])
+        if errors:
+            raise RuntimeError(str(errors))
+        print(f"Experimento registrado en {table_id}: "
+              f"auc={row['roc_auc']}, fe={feature_engineering}, hp={row['hyperparams']}")
+    except Exception as exc:
+        print(f"[WARN] No se pudo registrar el experimento en {table_id}: {exc}")
 
 
 @component(

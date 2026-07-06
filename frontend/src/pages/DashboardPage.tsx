@@ -196,12 +196,12 @@ export function DashboardPage() {
             const label = rest.join(' ');
             return (
               <section key={group.category} className="mt-12">
-                <div className="mb-5 flex items-center gap-3 border-b-2 border-slate-200 pb-3">
+                <div className="mb-5 flex items-center gap-3 border-b-2 border-slate-700 pb-3">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-xl shadow-card">
                     {emoji}
                   </span>
                   <div>
-                    <h2 className="text-xl font-bold tracking-tight text-slate-900">{label}</h2>
+                    <h2 className="text-xl font-bold tracking-tight text-slate-100">{label}</h2>
                     <p className="text-xs font-medium text-slate-400">
                       {group.items.length} {group.items.length === 1 ? 'modelo' : 'modelos'}
                     </p>

@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .auth import verify_firebase_token
 from .config import settings
-from .routers import events, inferences, models, uploads
+from .routers import events, inferences, models, projects, uploads
 
 app = FastAPI(title="TFM IA Data API", version="0.2.0")
 
@@ -34,4 +34,5 @@ _auth = [Depends(verify_firebase_token)]
 app.include_router(uploads.router, prefix="/uploads", tags=["uploads"], dependencies=_auth)
 app.include_router(inferences.router, prefix="/inferences", tags=["inferences"], dependencies=_auth)
 app.include_router(models.router, tags=["models"], dependencies=_auth)
+app.include_router(projects.router, tags=["projects"], dependencies=_auth)
 app.include_router(events.router, tags=["events"])

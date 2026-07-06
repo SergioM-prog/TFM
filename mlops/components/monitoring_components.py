@@ -66,16 +66,25 @@ def load_new_production_batch(
     project_id: str,
     config_json: str,            # DatasetPipelineConfig serializado
     watermark_gcs_uri: str,      # gs://.../watermark.json  (offset de filas ya procesadas)
+    drift_severity: float,       # 0 = datos tal cual; >0 = perturbación sintética
     new_data: Output[Dataset],
 ) -> int:
     """
     Lee el siguiente batch de datos de producción desde BigQuery usando un watermark
     de offset de filas (número de filas ya procesadas en ejecuciones anteriores).
     El watermark se actualiza al final del componente.
+
+    Si drift_severity > 0 se aplica una perturbación sintética al batch para
+    simular drift de producción: desplazamiento y escalado de las numéricas
+    proporcional a la severidad, y concentración de las categóricas hacia su
+    moda. El target (si existe) no se toca, de modo que la relación X→y se
+    degrada y el drift también es observable como concept drift.
+
     Devuelve el número de filas nuevas cargadas.
     """
     import json
     import io
+    import numpy as np
     import pandas as pd
     from google.cloud import bigquery, storage
 
@@ -94,10 +103,11 @@ def load_new_production_batch(
     wm_blob    = gcs_client.bucket(bkt_name).blob(blob_path)
     offset     = json.loads(wm_blob.download_as_text())["offset"] if wm_blob.exists() else 0
 
-    # Consultar BigQuery con LIMIT/OFFSET para simular llegada de nuevos datos
+    # Consultar BigQuery con LIMIT/OFFSET para simular llegada de nuevos datos.
+    # Se conserva el target (si existe) para poder evaluar concept drift.
     bq_client = bigquery.Client(project=project_id)
     query = f"""
-        SELECT * EXCEPT({target_col})
+        SELECT *
         FROM `{project_id}.{bq_dataset}.{bq_table}`
         LIMIT {batch_size} OFFSET {offset}
     """
@@ -111,6 +121,25 @@ def load_new_production_batch(
               "Omitiendo análisis de drift.")
         pd.DataFrame().to_parquet(new_data.path, index=False)
         return 0
+
+    if drift_severity > 0:
+        rng      = np.random.default_rng(offset + 1)
+        cat_cols = d.get("cat_cols", [])
+        sev      = float(drift_severity)
+        for col in df.columns:
+            if col == target_col:
+                continue
+            if col in cat_cols:
+                # concentrar la distribución hacia la moda
+                p = min(0.35 * sev, 0.9)
+                mask = rng.random(n) < p
+                if mask.any() and not df[col].mode().empty:
+                    df.loc[mask, col] = df[col].mode().iloc[0]
+            elif pd.api.types.is_numeric_dtype(df[col]):
+                vals = df[col].astype("float64")
+                std  = float(vals.std()) or 1.0
+                df[col] = vals * (1 + 0.15 * sev) + 0.5 * sev * std
+        print(f"[SIMULACIÓN] Perturbación aplicada con severidad {sev}")
 
     df.to_parquet(new_data.path, index=False)
 
@@ -319,6 +348,122 @@ def run_evidently_drift_report(
         html_str.encode("utf-8"), content_type="text/html"
     )
     print(f"Informe HTML guardado → {report_gcs_uri}")
+
+
+@component(
+    base_image=_BASE_IMAGE,
+    packages_to_install=_PANDAS + [
+        # sklearn fijado a 1.3.x para poder deserializar el preprocessor del training
+        "scikit-learn~=1.3.2",
+        "lightgbm>=4.4",
+        "joblib>=1.3",
+        "google-cloud-aiplatform>=1.60",
+        "google-cloud-storage>=2.16",
+        "google-cloud-bigquery>=3.20",
+    ],
+)
+def evaluate_champion_performance(
+    new_data: Input[Dataset],
+    config_json: str,
+    project_id: str,
+    region: str,
+) -> None:
+    """
+    Concept drift: evalúa el modelo champion sobre el batch de producción
+    actual (que conserva el target) y persiste las métricas en
+    ml_monitoring.model_performance. La degradación de estas métricas a lo
+    largo de los batches es la serie de concept drift que muestra el frontend.
+    """
+    import json
+    import tempfile
+    import uuid
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    import joblib
+    import numpy as np
+    import pandas as pd
+    from google.cloud import aiplatform, bigquery, storage
+    from sklearn.metrics import (
+        accuracy_score, f1_score, precision_score, recall_score, roc_auc_score,
+    )
+
+    d          = json.loads(config_json)
+    target_col = d["target_col"]
+    model_name = d["name"]
+    display    = d["model_display_name"]
+    min_auc    = d.get("min_auc_threshold", 0.65)
+
+    df = pd.read_parquet(new_data.path)
+    if df.empty or target_col not in df.columns:
+        print("[SKIP] Batch vacío o sin target: no se puede evaluar concept drift.")
+        return
+
+    aiplatform.init(project=project_id, location=region)
+    champion = next(
+        (m for m in aiplatform.Model.list(
+            filter=f'display_name="{display}"', project=project_id, location=region)
+         if "champion" in (m.version_aliases or [])),
+        None,
+    )
+    if champion is None:
+        print(f"[SKIP] No hay champion para '{display}'.")
+        return
+
+    # Descargar artefactos del champion (model.pkl + preprocessor.pkl + feature_names.pkl)
+    bkt_name, prefix = champion.artifact_uri.replace("gs://", "").split("/", 1)
+    bucket  = storage.Client(project=project_id).bucket(bkt_name)
+    tmp     = Path(tempfile.mkdtemp())
+    for fname in ["model.pkl", "preprocessor.pkl", "feature_names.pkl"]:
+        bucket.blob(f"{prefix}/{fname}").download_to_filename(tmp / fname)
+    model         = joblib.load(tmp / "model.pkl")
+    preprocessor  = joblib.load(tmp / "preprocessor.pkl")
+    feature_names = joblib.load(tmp / "feature_names.pkl")
+
+    df = df.dropna(subset=[target_col])
+    y  = pd.to_numeric(df[target_col], errors="coerce").fillna(0).astype(int).values
+
+    X_df = df.reindex(columns=feature_names)
+    # dtypes nullable de BigQuery → dtypes numpy que entiende sklearn 1.3
+    for c in X_df.columns:
+        dt = str(X_df[c].dtype)
+        if dt in ("Int64", "Float64", "boolean"):
+            X_df[c] = X_df[c].astype("float64")
+        elif dt == "string":
+            X_df[c] = X_df[c].astype(object)
+    num_cols = X_df.select_dtypes(include="number").columns
+    X_df[num_cols] = X_df[num_cols].replace([np.inf, -np.inf], np.nan)
+    X = preprocessor.transform(X_df)
+
+    thr_env = (champion.container_spec.env if champion.container_spec else None) or []
+    threshold = next(
+        (float(e.value) for e in thr_env if e.name == "OPTIMAL_THRESHOLD"), 0.5
+    )
+    proba = model.predict_proba(X)[:, 1]
+    pred  = (proba >= threshold).astype(int)
+
+    auc = float(roc_auc_score(y, proba)) if len(np.unique(y)) > 1 else None
+    row = {
+        "run_id":         uuid.uuid4().hex,
+        "model_name":     model_name,
+        "model_version":  f"v{champion.version_id}",
+        "evaluated_at":   datetime.now(timezone.utc).isoformat(),
+        "n_samples":      int(len(y)),
+        "f1_score":       float(f1_score(y, pred, zero_division=0)),
+        "precision":      float(precision_score(y, pred, zero_division=0)),
+        "recall":         float(recall_score(y, pred, zero_division=0)),
+        "roc_auc":        auc,
+        "accuracy":       float(accuracy_score(y, pred)),
+        "alert_triggered": bool(auc is not None and auc < min_auc),
+        "alert_reason":   (f"ROC-AUC {auc:.4f} < umbral {min_auc}"
+                           if auc is not None and auc < min_auc else None),
+    }
+    table_id = f"{project_id}.ml_monitoring.model_performance"
+    errors = bigquery.Client(project=project_id).insert_rows_json(table_id, [row])
+    if errors:
+        raise RuntimeError(f"Error insertando en {table_id}: {errors}")
+    print(f"Performance del champion v{champion.version_id} sobre {len(y):,} filas: "
+          f"AUC={auc}, F1={row['f1_score']:.4f} → {table_id}")
 
 
 @component(

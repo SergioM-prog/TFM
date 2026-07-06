@@ -81,9 +81,9 @@ function DetailBody({ detail }: { detail: InferenceDetail }) {
   return (
     <>
       <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{detail.fileName}</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          <span className="font-medium text-slate-700">{modelLabel(detail.modelId)}</span>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-50">{detail.fileName}</h1>
+        <p className="mt-1 text-sm text-slate-400">
+          <span className="font-medium text-slate-200">{modelLabel(detail.modelId)}</span>
           {' · '}
           {formatDateTime(detail.uploadedAt)}
         </p>
