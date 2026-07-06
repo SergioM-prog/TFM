@@ -3,7 +3,10 @@ import type { ReactNode } from 'react';
 import { estimateRows, uploadCsv } from '../services/uploadService';
 import { INFERENCE_MODELS } from '../features/uploads/inferenceModels';
 
-export type UploadStatus = 'uploading' | 'done' | 'error';
+// 'uploading' = subiendo bytes a GCS; 'processing' = subida hecha, el ETL de
+// inferencia corre en segundo plano (se retira cuando el lote aparece en el
+// histórico); 'error' = falló la subida a GCS.
+export type UploadStatus = 'uploading' | 'processing' | 'error';
 
 export interface UploadItem {
   id: string;
@@ -16,6 +19,9 @@ export interface UploadItem {
   rowsExact: boolean;
   progress: number;
   status: UploadStatus;
+  /** Momento (ms epoch) en que terminó la subida y arrancó el ETL; base para
+   *  medir el timeout "está tardando más de lo normal". */
+  processingSince?: number;
   gcsUri?: string;
   object?: string;
   error?: string;
@@ -71,8 +77,9 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
             onProgress: (percent) => update(id, { progress: percent }),
           });
           update(id, {
-            status: 'done',
+            status: 'processing',
             progress: 100,
+            processingSince: Date.now(),
             gcsUri: result.gcsUri,
             object: result.object,
           });

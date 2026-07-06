@@ -62,7 +62,7 @@ function UploadCard({ item, onDismiss }: { item: UploadItem; onDismiss: () => vo
             </>
           )}
 
-          {item.status === 'done' && (
+          {item.status === 'processing' && (
             <div className="mt-2 space-y-1 rounded-lg bg-emerald-50 p-2.5">
               <p className="text-xs font-semibold text-emerald-700">Subida completada</p>
               <p className="text-xs text-slate-600">
@@ -87,7 +87,7 @@ function UploadCard({ item, onDismiss }: { item: UploadItem; onDismiss: () => vo
 }
 
 function StatusIcon({ status }: { status: UploadItem['status'] }) {
-  if (status === 'done') {
+  if (status === 'processing') {
     return <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-500" size={20} />;
   }
   if (status === 'error') {
