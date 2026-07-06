@@ -88,17 +88,17 @@ export function AlertsPage() {
     <div>
       {/* Cabecera */}
       <header className="mb-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Centro de Alertas</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Centro de Alertas</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Histórico y gestión de incidencias de los modelos en producción.
           {activeCount > 0 && (
-            <span className="ml-1 font-medium text-red-600">{activeCount} activas</span>
+            <span className="ml-1 font-medium text-red-600 dark:text-red-400">{activeCount} activas</span>
           )}
         </p>
       </header>
 
       {/* Barra de filtros */}
-      <div className="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card md:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900 md:grid-cols-2 xl:grid-cols-4">
         <div className="relative">
           <Search
             size={16}
@@ -112,7 +112,7 @@ export function AlertsPage() {
               resetPage();
             }}
             placeholder="Buscar por ID o modelo…"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:placeholder:text-slate-500"
           />
         </div>
 
@@ -122,7 +122,7 @@ export function AlertsPage() {
             setStatusFilter(e.target.value as 'all' | AlertCenterStatus);
             resetPage();
           }}
-          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         >
           {statusFilters.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -137,7 +137,7 @@ export function AlertsPage() {
             setModelFilter(e.target.value);
             resetPage();
           }}
-          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         >
           <option value="all">Todos los modelos</option>
           {modelOptions.map(([id, name]) => (
@@ -157,7 +157,7 @@ export function AlertsPage() {
               resetPage();
             }}
             aria-label="Desde"
-            className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           />
           <span className="text-xs text-slate-400">–</span>
           <input
@@ -168,7 +168,7 @@ export function AlertsPage() {
               resetPage();
             }}
             aria-label="Hasta"
-            className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           />
         </div>
       </div>
@@ -178,7 +178,7 @@ export function AlertsPage() {
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full min-w-[920px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-400 dark:border-slate-800 dark:text-slate-500">
                 <th className="px-5 py-3 font-semibold">ID / Fecha</th>
                 <th className="px-5 py-3 font-semibold">Modelo afectado</th>
                 <th className="px-5 py-3 font-semibold">Anomalía</th>
@@ -188,31 +188,31 @@ export function AlertsPage() {
                 <th className="px-5 py-3 text-right font-semibold">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {pageRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
+                  <td colSpan={7} className="px-5 py-12 text-center text-slate-400 dark:text-slate-500">
                     No hay alertas que coincidan con los filtros.
                   </td>
                 </tr>
               ) : (
                 pageRecords.map((r) => (
-                  <tr key={r.id} className="align-top hover:bg-slate-50/60">
+                  <tr key={r.id} className="align-top hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
                     <td className="px-5 py-4 whitespace-nowrap">
-                      <p className="font-semibold text-slate-900">{r.id}</p>
-                      <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(r.timestamp)}</p>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">{r.id}</p>
+                      <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{formatDateTime(r.timestamp)}</p>
                     </td>
                     <td className="px-5 py-4">
                       <button
                         onClick={() => navigate(`/model/${r.modelId}`)}
-                        className="inline-flex items-center gap-1 text-left font-medium text-brand-600 hover:underline"
+                        className="inline-flex items-center gap-1 text-left font-medium text-brand-600 hover:underline dark:text-brand-400"
                       >
                         {r.modelName}
                         <ExternalLink size={13} className="shrink-0" />
                       </button>
                     </td>
                     <td className="px-5 py-4">
-                      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {r.anomaly}
                       </span>
                     </td>
@@ -223,29 +223,29 @@ export function AlertsPage() {
                       {r.resolvedBy ? (
                         <span className="inline-flex items-center gap-2">
                           <Avatar name={r.resolvedBy} />
-                          <span className="text-slate-700">{r.resolvedBy}</span>
+                          <span className="text-slate-700 dark:text-slate-200">{r.resolvedBy}</span>
                         </span>
                       ) : (
-                        <span className="text-slate-300">—</span>
+                        <span className="text-slate-300 dark:text-slate-600">—</span>
                       )}
                     </td>
                     <td className="px-5 py-4">
                       {r.notes ? (
                         <div className="max-w-xs">
-                          <p className={expanded.has(r.id) ? 'text-slate-600' : 'line-clamp-1 text-slate-600'}>
+                          <p className={expanded.has(r.id) ? 'text-slate-600 dark:text-slate-300' : 'line-clamp-1 text-slate-600 dark:text-slate-300'}>
                             {r.notes}
                           </p>
                           {r.notes.length > 60 && (
                             <button
                               onClick={() => toggleExpand(r.id)}
-                              className="mt-0.5 text-xs font-medium text-brand-600 hover:underline"
+                              className="mt-0.5 text-xs font-medium text-brand-600 hover:underline dark:text-brand-400"
                             >
                               {expanded.has(r.id) ? 'Ver menos' : 'Ver más'}
                             </button>
                           )}
                         </div>
                       ) : (
-                        <span className="text-slate-300">—</span>
+                        <span className="text-slate-300 dark:text-slate-600">—</span>
                       )}
                     </td>
                     <td className="px-5 py-4 text-right whitespace-nowrap">
@@ -271,7 +271,7 @@ export function AlertsPage() {
         </div>
 
         {/* Paginación */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <span>
             {filtered.length} alerta{filtered.length === 1 ? '' : 's'} · página {currentPage} de{' '}
             {totalPages}
@@ -280,7 +280,7 @@ export function AlertsPage() {
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={currentPage <= 1}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronLeft size={16} />
               Anterior
@@ -288,7 +288,7 @@ export function AlertsPage() {
             <button
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               Siguiente
               <ChevronRight size={16} />

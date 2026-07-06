@@ -57,18 +57,18 @@ export function ResolveAlertDrawer({ open, alert, onClose, onResolve }: ResolveA
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Resolver alerta">
       {/* Backdrop */}
-      <div className="absolute inset-0 animate-fade-in bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 animate-fade-in bg-slate-900/40 backdrop-blur-sm dark:bg-black/60" onClick={onClose} />
 
       {/* Panel lateral */}
-      <div className="absolute right-0 top-0 flex h-full w-full max-w-md animate-slide-in-right flex-col border-l border-slate-200 bg-white shadow-xl">
-        <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
+      <div className="absolute right-0 top-0 flex h-full w-full max-w-md animate-slide-in-right flex-col border-l border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4 dark:border-slate-800">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Resolver alerta</h2>
-            <p className="mt-0.5 text-sm text-slate-500">{alert.id}</p>
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Resolver alerta</h2>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{alert.id}</p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
             aria-label="Cerrar"
           >
             <X size={20} />
@@ -79,32 +79,32 @@ export function ResolveAlertDrawer({ open, alert, onClose, onResolve }: ResolveA
           {/* Resumen de la alerta */}
           <section className={`rounded-xl border ${sev.card} p-4`}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-slate-900">{alert.modelName}</span>
+              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{alert.modelName}</span>
               <AlertStatusBadge status={alert.status} />
             </div>
             <dl className="mt-3 space-y-1.5 text-sm">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Anomalía</dt>
+                <dt className="text-slate-500 dark:text-slate-400">Anomalía</dt>
                 <dd className={`font-medium ${sev.text}`}>{alert.anomaly}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Severidad</dt>
-                <dd className="font-medium capitalize text-slate-700">{sev.label}</dd>
+                <dt className="text-slate-500 dark:text-slate-400">Severidad</dt>
+                <dd className="font-medium capitalize text-slate-700 dark:text-slate-200">{sev.label}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Detectada</dt>
-                <dd className="text-slate-700">{formatDateTime(alert.timestamp)}</dd>
+                <dt className="text-slate-500 dark:text-slate-400">Detectada</dt>
+                <dd className="text-slate-700 dark:text-slate-200">{formatDateTime(alert.timestamp)}</dd>
               </div>
             </dl>
           </section>
 
           {/* Acción tomada */}
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">Acción tomada</label>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Acción tomada</label>
             <select
               value={action}
               onChange={(e) => setAction(e.target.value as ResolutionAction)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="" disabled>
                 Selecciona una acción…
@@ -116,7 +116,7 @@ export function ResolveAlertDrawer({ open, alert, onClose, onResolve }: ResolveA
               ))}
             </select>
             {action === 'Falsa alarma' && (
-              <p className="mt-1.5 text-xs text-slate-400">
+              <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
                 La alerta se archivará como <span className="font-medium">Ignorada</span>.
               </p>
             )}
@@ -124,7 +124,7 @@ export function ResolveAlertDrawer({ open, alert, onClose, onResolve }: ResolveA
 
           {/* Comentario técnico */}
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
               Comentario técnico
             </label>
             <textarea
@@ -132,12 +132,12 @@ export function ResolveAlertDrawer({ open, alert, onClose, onResolve }: ResolveA
               onChange={(e) => setNotes(e.target.value)}
               rows={5}
               placeholder="Describe cómo se diagnosticó y resolvió la incidencia…"
-              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:placeholder:text-slate-500"
             />
           </div>
         </div>
 
-        <footer className="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
+        <footer className="flex justify-end gap-3 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
           <Button variant="secondary" onClick={onClose}>
             Cancelar
           </Button>

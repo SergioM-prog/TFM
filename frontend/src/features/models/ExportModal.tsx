@@ -19,9 +19,9 @@ const defaultFilters: ExportFilters = {
   predictionType: 'all',
 };
 
-const fieldLabel = 'mb-1.5 block text-sm font-medium text-slate-700';
+const fieldLabel = 'mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300';
 const fieldInput =
-  'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100';
+  'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200';
 
 /** Modal de exportación de predicciones con filtros. */
 export function ExportModal({ model, open, onClose }: ExportModalProps) {
@@ -97,7 +97,7 @@ export function ExportModal({ model, open, onClose }: ExportModalProps) {
         <div>
           <label className={fieldLabel} htmlFor="minConfidence">
             Seguridad mínima:{' '}
-            <span className="font-semibold text-brand-600">{filters.minConfidence}%</span>
+            <span className="font-semibold text-brand-600 dark:text-brand-400">{filters.minConfidence}%</span>
           </label>
           <input
             id="minConfidence"

@@ -38,7 +38,7 @@ export function InferenceCard({ item, maxRows, onArchive }: InferenceCardProps) 
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="absolute bottom-2 right-2 z-10 rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-slate-100 hover:text-red-500"
+          className="absolute bottom-2 right-2 z-10 rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-slate-100 hover:text-red-500 dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-red-400"
           aria-label="Archivar inferencia"
           title="Archivar"
         >
@@ -54,27 +54,27 @@ export function InferenceCard({ item, maxRows, onArchive }: InferenceCardProps) 
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <FileText size={16} className="shrink-0 text-slate-400" />
-            <h3 className="truncate text-sm font-semibold text-slate-900" title={item.fileName}>
+            <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100" title={item.fileName}>
               {item.fileName}
             </h3>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-600">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
             <CheckCircle2 size={12} />
             Procesado
           </span>
         </div>
 
         <div className="mt-4">
-          <p className="text-3xl font-bold tracking-tight text-slate-900">
+          <p className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {formatNumber(item.rows)}
           </p>
-          <p className="text-xs text-slate-400">filas inferidas</p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+          <p className="text-xs text-slate-400 dark:text-slate-500">filas inferidas</p>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             <div className="h-full rounded-full bg-brand-400" style={{ width: `${widthPct}%` }} />
           </div>
         </div>
 
-        <div className="mt-4 flex items-center gap-1.5 text-xs text-slate-400">
+        <div className="mt-4 flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
           <CalendarDays size={13} />
           <span>{formatDateTime(item.uploadedAt)}</span>
         </div>
@@ -82,9 +82,9 @@ export function InferenceCard({ item, maxRows, onArchive }: InferenceCardProps) 
 
       {/* Confirmación inline: cubre la tarjeta para pedir confirmación de archivado. */}
       {confirming && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-xl bg-white/95 p-5 text-center">
-          <p className="text-sm font-medium text-slate-700">¿Archivar esta inferencia?</p>
-          <p className="max-w-xs text-xs text-slate-400">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-xl bg-white/95 p-5 text-center dark:bg-slate-900/95">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">¿Archivar esta inferencia?</p>
+          <p className="max-w-xs text-xs text-slate-400 dark:text-slate-500">
             Desaparecerá del histórico. Los datos se conservan en la base de datos.
           </p>
           <div className="flex gap-2">
@@ -92,7 +92,7 @@ export function InferenceCard({ item, maxRows, onArchive }: InferenceCardProps) 
               type="button"
               onClick={() => setConfirming(false)}
               disabled={archiving}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-60"
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               Cancelar
             </button>

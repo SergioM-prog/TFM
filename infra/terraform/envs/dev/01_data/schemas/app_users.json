@@ -1,0 +1,44 @@
+[
+  {
+    "name": "email",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "User email; the identity and permission key entered by the admin."
+  },
+  {
+    "name": "full_name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "User's full name shown in the admin panel."
+  },
+  {
+    "name": "firebase_uid",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Firebase Auth uid, filled in when the identity is created."
+  },
+  {
+    "name": "is_admin",
+    "type": "BOOL",
+    "mode": "REQUIRED",
+    "description": "Whether the user can access the admin panel and manage users."
+  },
+  {
+    "name": "status",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "'invited' (email sent, password not set) or 'active'."
+  },
+  {
+    "name": "created_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "When the user was created from the admin panel."
+  },
+  {
+    "name": "invited_by",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Email of the admin who created the user (or 'bootstrap')."
+  }
+]

@@ -71,6 +71,10 @@ API_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/api:${IMAGE_TAG}"
 GOOGLE_SIGNIN_CLIENT_ID="${GOOGLE_SIGNIN_CLIENT_ID:-}"
 GOOGLE_SIGNIN_CLIENT_SECRET="${GOOGLE_SIGNIN_CLIENT_SECRET:-}"
 
+# Email seeded as the first administrator of the app (dev bootstrap). Passed
+# through from the host launcher; empty disables the bootstrap step.
+ADMIN_BOOTSTRAP_EMAIL="${ADMIN_BOOTSTRAP_EMAIL:-}"
+
 echo ""
 echo "Environment  : $ENV"
 echo "Project      : $PROJECT_ID"
@@ -157,6 +161,7 @@ api_image_uri               = "$API_IMAGE_URI"
 frontend_image_uri          = "$FRONTEND_IMAGE_URI"
 google_signin_client_id     = "$GOOGLE_SIGNIN_CLIENT_ID"
 google_signin_client_secret = "$GOOGLE_SIGNIN_CLIENT_SECRET"
+admin_bootstrap_email       = "$ADMIN_BOOTSTRAP_EMAIL"
 EOF
 apply_layer 02_app
 
@@ -164,6 +169,20 @@ API_URL=$(terraform -chdir="infra/terraform/envs/$ENV/02_app" output -raw api_ur
 FRONTEND_URL=$(terraform -chdir="infra/terraform/envs/$ENV/02_app" output -raw frontend_url 2>/dev/null || true)
 [ -n "$API_URL" ] && echo "API deployed at: $API_URL"
 [ -n "$FRONTEND_URL" ] && echo "Frontend deployed at: $FRONTEND_URL"
+
+# PHASE 5b — Seed the first administrator (dev only, idempotent). The endpoint
+# self-guards: it acts only while no administrator exists yet.
+if [ "$ENV" = "dev" ] && [ -n "$API_URL" ] && [ -n "$ADMIN_BOOTSTRAP_EMAIL" ]; then
+  echo ""
+  echo ">>> PHASE 5b: Seeding the first administrator ($ADMIN_BOOTSTRAP_EMAIL)..."
+  BOOT_CODE=$(curl -s -o /tmp/bootstrap.out -w "%{http_code}" \
+    -X POST "$API_URL/admin/bootstrap" || echo "000")
+  case "$BOOT_CODE" in
+    200|201) echo "Administrator created; a password-setup email was sent to $ADMIN_BOOTSTRAP_EMAIL." ;;
+    409)     echo "An administrator already exists; skipping." ;;
+    *)       echo "Bootstrap returned HTTP $BOOT_CODE: $(cat /tmp/bootstrap.out 2>/dev/null)" ;;
+  esac
+fi
 
 # PHASE 6 — Upload source CSVs to the raw bucket (idempotent)
 echo ""

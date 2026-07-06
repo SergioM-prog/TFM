@@ -1,6 +1,8 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  // Tema claro/oscuro por clase: la app añade/quita `.dark` en <html>.
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {

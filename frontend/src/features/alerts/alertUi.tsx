@@ -19,9 +19,9 @@ interface StatusStyle {
 }
 
 export const statusStyles: Record<AlertCenterStatus, StatusStyle> = {
-  active: { label: 'Activa', chip: 'bg-red-50 text-red-700', dot: 'bg-red-500' },
-  resolved: { label: 'Resuelta', chip: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
-  ignored: { label: 'Ignorada', chip: 'bg-slate-100 text-slate-500', dot: 'bg-slate-400' },
+  active: { label: 'Activa', chip: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300', dot: 'bg-red-500' },
+  resolved: { label: 'Resuelta', chip: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', dot: 'bg-emerald-500' },
+  ignored: { label: 'Ignorada', chip: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400', dot: 'bg-slate-400' },
 };
 
 /** Insignia de estado de una alerta. */
@@ -46,7 +46,7 @@ export function Avatar({ name }: { name: string }) {
     .join('')
     .toUpperCase();
   return (
-    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-700">
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
       {initials}
     </span>
   );

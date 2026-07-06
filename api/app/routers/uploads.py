@@ -6,8 +6,9 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
+from ..authz import require_infer
 from ..config import settings
 from ..schemas import SignUploadRequest, SignUploadResponse
 from ..services.storage import generate_resumable_upload_url
@@ -28,12 +29,13 @@ def _sanitize_filename(name: str) -> str:
 
 
 @router.post("/sign", response_model=SignUploadResponse)
-def sign_upload(req: SignUploadRequest) -> SignUploadResponse:
+def sign_upload(req: SignUploadRequest, request: Request) -> SignUploadResponse:
     if req.model_id not in settings.allowed_models:
         raise HTTPException(
             status_code=400,
             detail=f"Unknown model_id {req.model_id!r}; allowed: {settings.allowed_models}",
         )
+    require_infer(request, req.model_id)
     if not settings.raw_bucket:
         raise HTTPException(status_code=500, detail="Server misconfigured: RAW_BUCKET is unset")
 

@@ -153,6 +153,23 @@ def list_inferences(model_id: str) -> list[dict[str, Any]]:
     return items
 
 
+def model_for_batch(batch_id: str) -> str | None:
+    """The model id a batch belongs to (for permission checks), or None."""
+    query = f"""
+        SELECT ANY_VALUE(model_id) AS model_id
+        FROM {_table_ref()}
+        WHERE batch_id = @batch_id
+    """
+    job = _bq().query(
+        query,
+        job_config=bigquery.QueryJobConfig(
+            query_parameters=[bigquery.ScalarQueryParameter("batch_id", "STRING", batch_id)]
+        ),
+    )
+    rows = list(job.result())
+    return rows[0]["model_id"] if rows and rows[0]["model_id"] else None
+
+
 def archive_inference(batch_id: str) -> None:
     """Soft-delete: mark a batch as archived so the history view hides it.
 
