@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from ..config import settings
 from ..schemas import InferenceDetailResponse, InferenceListResponse
@@ -44,3 +44,14 @@ def get_inference(batch_id: str):
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Batch {batch_id!r} not found")
     return detail
+
+
+@router.delete("/{batch_id}", status_code=204)
+def archive_inference(batch_id: str):
+    """Soft-delete: hide a batch from the history. Its data is kept in BigQuery."""
+    try:
+        bq.archive_inference(batch_id)
+    except Exception as exc:  # BigQuery error → 502, the UI restores the card
+        logger.exception("Failed to archive batch %s", batch_id)
+        raise HTTPException(status_code=502, detail="Could not archive the inference") from exc
+    return Response(status_code=204)

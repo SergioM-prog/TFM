@@ -6,10 +6,22 @@ import { ProcessingInferenceCard } from '../features/inferences/ProcessingInfere
 import { useInferenceFeed, SLOW_AFTER_MS } from '../features/inferences/useInferenceFeed';
 import { INFERENCE_MODELS } from '../features/uploads/inferenceModels';
 import type { InferenceModel } from '../features/uploads/inferenceModels';
+import { useToast } from '../context/ToastContext';
 
 export function InferencesPage() {
   const [active, setActive] = useState<InferenceModel['id']>(INFERENCE_MODELS[0].id);
-  const { items, processing, loading, refreshing, error, refresh } = useInferenceFeed(active);
+  const { items, processing, loading, refreshing, error, refresh, archive } = useInferenceFeed(active);
+  const { showToast } = useToast();
+
+  async function handleArchive(batchId: string) {
+    try {
+      await archive(batchId);
+      showToast('Inferencia archivada', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo archivar', 'error');
+      throw err; // que la tarjeta recupere su estado
+    }
+  }
 
   const maxRows = items.reduce((max, i) => Math.max(max, i.rows), 0);
   // Error solo si no hay nada que mostrar: un fallo puntual de sondeo no debe
@@ -105,7 +117,12 @@ export function InferencesPage() {
             />
           ))}
           {items.map((item) => (
-            <InferenceCard key={item.batchId} item={item} maxRows={maxRows} />
+            <InferenceCard
+              key={item.batchId}
+              item={item}
+              maxRows={maxRows}
+              onArchive={handleArchive}
+            />
           ))}
         </div>
       )}

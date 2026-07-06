@@ -64,3 +64,13 @@ resource "google_bigquery_dataset_iam_member" "api_inbound_viewer" {
   role       = "roles/bigquery.dataViewer"
   member     = "serviceAccount:${local.api_sa_email}"
 }
+
+# The API also writes soft-delete markers, but only to the inbound_archived
+# table. Grant write at table scope (not the whole dataset) for least privilege.
+resource "google_bigquery_table_iam_member" "api_archived_editor" {
+  project    = var.project_id
+  dataset_id = local.inbound_dataset
+  table_id   = "inbound_archived"
+  role       = "roles/bigquery.dataEditor"
+  member     = "serviceAccount:${local.api_sa_email}"
+}

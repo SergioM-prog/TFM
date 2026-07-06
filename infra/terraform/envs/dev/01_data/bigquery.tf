@@ -152,3 +152,15 @@ module "tbl_predictions" {
   deletion_protection = !local.is_dev
   labels              = local.common_label
 }
+
+# Soft-delete markers: batch ids the user archived from the inference history.
+# The inbound/predictions rows are preserved; the history query filters these out.
+module "tbl_inbound_archived" {
+  source              = "../../../modules/bigquery_table"
+  project_id          = var.project_id
+  dataset_id          = module.ds_inbound.dataset_id
+  table_id            = "inbound_archived"
+  schema_file         = "inbound_archived.json"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+}

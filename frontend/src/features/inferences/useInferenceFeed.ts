@@ -3,7 +3,7 @@
 // correlación que retira una tarjeta temporal cuando su lote ya está cargado.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listInferences } from '../../services/inferencesService';
+import { archiveInference, listInferences } from '../../services/inferencesService';
 import type { InferenceSummary } from '../../types/inference';
 import { useUploads } from '../../context/UploadsContext';
 import type { UploadItem } from '../../context/UploadsContext';
@@ -25,6 +25,8 @@ export interface InferenceFeed {
   refreshing: boolean;
   error: string | null;
   refresh: () => void;
+  /** Archiva (soft-delete) un lote: lo quita del listado al instante. */
+  archive: (batchId: string) => Promise<void>;
 }
 
 /**
@@ -73,12 +75,22 @@ export function useInferenceFeed(modelId: string): InferenceFeed {
   const processingRef = useRef(processing);
   processingRef.current = processing;
 
+  // Ids archivados en esta sesión: se filtran de cada sondeo para que un poll
+  // en vuelo no reintroduzca un lote recién archivado (hasta que el marcador de
+  // BigQuery sea visible al servidor).
+  const archivedRef = useRef<Set<string>>(new Set());
+  // Lista viva para restaurar si falla el archivado optimista.
+  const itemsRef = useRef<InferenceSummary[]>([]);
+  itemsRef.current = items;
+
   const load = useCallback(
     async (initial: boolean) => {
       if (initial) setLoading(true);
       else setRefreshing(true);
       try {
-        const data = await listInferences(modelId);
+        const data = (await listInferences(modelId)).filter(
+          (b) => !archivedRef.current.has(b.batchId),
+        );
         setItems(data);
         setError(null);
         reconcile(data, processingRef.current, dismissUpload);
@@ -91,6 +103,19 @@ export function useInferenceFeed(modelId: string): InferenceFeed {
     },
     [modelId, dismissUpload],
   );
+
+  const archive = useCallback(async (batchId: string) => {
+    const prev = itemsRef.current;
+    archivedRef.current.add(batchId);
+    setItems((cur) => cur.filter((i) => i.batchId !== batchId));
+    try {
+      await archiveInference(batchId);
+    } catch (err) {
+      archivedRef.current.delete(batchId);
+      setItems(prev);
+      throw err;
+    }
+  }, []);
 
   // Carga inicial y al cambiar de modelo (esqueleto, lista limpia).
   useEffect(() => {
@@ -127,5 +152,5 @@ export function useInferenceFeed(modelId: string): InferenceFeed {
 
   const refresh = useCallback(() => load(false), [load]);
 
-  return { items, processing, loading, refreshing, error, refresh };
+  return { items, processing, loading, refreshing, error, refresh, archive };
 }

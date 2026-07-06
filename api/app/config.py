@@ -28,6 +28,8 @@ class Settings:
     # inference-history endpoints.
     inbound_dataset: str = os.getenv("BQ_INBOUND_DATASET", "inbound_data")
     inbound_table: str = os.getenv("BQ_INBOUND_TABLE", "inbound")
+    # Marker table for batches archived (soft-deleted) from the history view.
+    archived_table: str = os.getenv("BQ_ARCHIVED_TABLE", "inbound_archived")
 
     # Models the frontend may upload data for.
     allowed_models: list[str] = _csv_list(os.getenv("ALLOWED_MODELS", "credit,telco,paysim"))
