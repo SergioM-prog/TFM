@@ -29,15 +29,15 @@ export function AlertsBell() {
     <div ref={ref} className="fixed bottom-6 right-6 z-50">
       {/* Panel desplegable (se abre hacia arriba) */}
       {open && (
-        <div className="absolute bottom-full right-0 mb-3 w-80 origin-bottom-right animate-modal-pop overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <h3 className="text-sm font-semibold text-slate-900">Alertas activas</h3>
-            <span className="text-xs text-slate-400">{count} sin resolver</span>
+        <div className="absolute bottom-full right-0 mb-3 w-80 origin-bottom-right animate-modal-pop overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Alertas activas</h3>
+            <span className="text-xs text-slate-400 dark:text-slate-500">{count} sin resolver</span>
           </div>
 
           <div className="max-h-96 overflow-auto scrollbar-thin p-2">
             {count === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-slate-400">
+              <p className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                 No hay alertas activas 🎉
               </p>
             ) : (
@@ -53,7 +53,7 @@ export function AlertsBell() {
                     className={`mb-1 block w-full rounded-lg border ${s.card} p-3 text-left transition-shadow hover:shadow-card`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-semibold text-slate-900">
+                      <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {alert.modelName}
                       </span>
                       <span
@@ -62,9 +62,9 @@ export function AlertsBell() {
                         {s.label}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs font-medium text-slate-500">{alert.anomaly}</p>
+                    <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">{alert.anomaly}</p>
                     <p className={`mt-1 text-xs ${s.text}`}>{alert.message ?? alert.anomaly}</p>
-                    <p className="mt-1 text-[11px] text-slate-400">{formatDateTime(alert.timestamp)}</p>
+                    <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">{formatDateTime(alert.timestamp)}</p>
                   </button>
                 );
               })
@@ -77,7 +77,7 @@ export function AlertsBell() {
               setOpen(false);
               navigate('/alertas');
             }}
-            className="flex w-full items-center justify-center gap-1.5 border-t border-slate-100 px-4 py-3 text-sm font-medium text-brand-600 transition-colors hover:bg-brand-50"
+            className="flex w-full items-center justify-center gap-1.5 border-t border-slate-100 px-4 py-3 text-sm font-medium text-brand-600 transition-colors hover:bg-brand-50 dark:border-slate-800 dark:text-brand-400 dark:hover:bg-brand-500/10"
           >
             Ver todas las alertas
             <ArrowRight size={15} />
@@ -88,7 +88,7 @@ export function AlertsBell() {
       {/* Botón flotante */}
       <button
         onClick={() => setOpen((o) => !o)}
-        className="relative flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-lg transition-colors hover:text-brand-600"
+        className="relative flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-lg transition-colors hover:text-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-brand-400"
         aria-label={`Alertas${count > 0 ? ` (${count} sin resolver)` : ''}`}
       >
         <Bell size={20} />

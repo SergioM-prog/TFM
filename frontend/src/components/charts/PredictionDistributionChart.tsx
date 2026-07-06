@@ -8,6 +8,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { PredictionBucket } from '../../types/model';
+import { useChartTheme } from './chartTheme';
 
 interface PredictionDistributionChartProps {
   data: PredictionBucket[];
@@ -17,6 +18,7 @@ const PRODUCTION = '#2eb5e8';
 const TRAINING = '#059669';
 
 export function PredictionDistributionChart({ data }: PredictionDistributionChartProps) {
+  const chart = useChartTheme();
   return (
     <ResponsiveContainer width="100%" height={280}>
       <BarChart
@@ -25,28 +27,23 @@ export function PredictionDistributionChart({ data }: PredictionDistributionChar
         barCategoryGap="24%"
         barGap={4}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+        <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} vertical={false} />
         <XAxis
           dataKey="bucket"
-          tick={{ fontSize: 11, fill: '#94a3b8' }}
+          tick={{ fontSize: 11, fill: chart.tick }}
           tickLine={false}
-          axisLine={{ stroke: '#e2e8f0' }}
+          axisLine={{ stroke: chart.axisLine }}
         />
         <YAxis
-          tick={{ fontSize: 11, fill: '#94a3b8' }}
+          tick={{ fontSize: 11, fill: chart.tick }}
           tickLine={false}
           axisLine={false}
           width={36}
         />
         <Tooltip
-          cursor={{ fill: '#f1f5f9' }}
-          contentStyle={{
-            borderRadius: 8,
-            border: '1px solid #e2e8f0',
-            fontSize: 12,
-            boxShadow: '0 4px 12px -2px rgb(0 0 0 / 0.08)',
-          }}
-          labelStyle={{ color: '#64748b' }}
+          cursor={{ fill: chart.cursorFill }}
+          contentStyle={chart.tooltip}
+          labelStyle={chart.tooltipLabel}
         />
         <Bar dataKey="production" name="Producción" fill={PRODUCTION} radius={[4, 4, 0, 0]} maxBarSize={28} />
         <Bar dataKey="training" name="Entrenamiento" fill={TRAINING} radius={[4, 4, 0, 0]} maxBarSize={28} />
