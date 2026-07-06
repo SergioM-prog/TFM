@@ -49,6 +49,10 @@ def _predictions_ref() -> str:
     return f"`{settings.project_id}.{settings.inbound_dataset}.{settings.predictions_table}`"
 
 
+def _archived_ref() -> str:
+    return f"`{settings.project_id}.{settings.inbound_dataset}.{settings.archived_table}`"
+
+
 def predictions_summary(batch_id: str) -> dict[str, Any]:
     """Aggregate the scored rows of a batch from inbound_data.predictions.
 
@@ -125,6 +129,7 @@ def list_inferences(model_id: str) -> list[dict[str, Any]]:
           MAX(uploaded_at)       AS uploaded_at
         FROM {_table_ref()}
         WHERE model_id = @model_id
+          AND batch_id NOT IN (SELECT batch_id FROM {_archived_ref()})
         GROUP BY batch_id
         ORDER BY uploaded_at DESC
     """
@@ -146,6 +151,25 @@ def list_inferences(model_id: str) -> list[dict[str, Any]]:
             "uploaded_at": row["uploaded_at"].isoformat() if row["uploaded_at"] else "",
         })
     return items
+
+
+def archive_inference(batch_id: str) -> None:
+    """Soft-delete: mark a batch as archived so the history view hides it.
+
+    Only writes a marker row; the inbound/predictions rows are preserved. A
+    double archive is harmless — list_inferences deduplicates via NOT IN.
+    """
+    query = f"""
+        INSERT INTO {_archived_ref()} (batch_id, archived_at)
+        VALUES (@batch_id, CURRENT_TIMESTAMP())
+    """
+    job = _bq().query(
+        query,
+        job_config=bigquery.QueryJobConfig(
+            query_parameters=[bigquery.ScalarQueryParameter("batch_id", "STRING", batch_id)]
+        ),
+    )
+    job.result()
 
 
 def _column_quality(rows: list[dict[str, Any]]) -> tuple[list[str], list[dict[str, Any]], float]:

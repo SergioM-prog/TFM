@@ -135,3 +135,15 @@ export async function getInferenceDetail(batchId: string): Promise<InferenceDeta
   }
   return mapDetail((await res.json()) as RawDetail);
 }
+
+/** Archiva (soft-delete) un lote: desaparece del histórico, se conserva en BD. */
+export async function archiveInference(batchId: string): Promise<void> {
+  if (!config.apiBaseUrl) {
+    await delay(MOCK_LATENCY_MS);
+    return;
+  }
+  const res = await apiFetch(`/inferences/${encodeURIComponent(batchId)}`, { method: 'DELETE' });
+  if (!res.ok) {
+    throw new Error(`No se pudo archivar la inferencia (${res.status}).`);
+  }
+}

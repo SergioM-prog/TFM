@@ -1,0 +1,14 @@
+[
+  {
+    "name": "batch_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Batch id (upload) the user archived from the inference history. A soft-delete marker: the underlying rows in inbound/predictions are kept; the history view excludes the ids present here."
+  },
+  {
+    "name": "archived_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "When the batch was archived (soft-deleted) from the frontend."
+  }
+]

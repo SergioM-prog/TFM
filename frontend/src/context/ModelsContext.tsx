@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getModels } from '../services/modelsService';
+import { useAuth } from './AuthContext';
 import { mockAlertRecords, CURRENT_USER } from '../data/mockAlerts';
 import type { AlertRecord, Model, ResolutionAction } from '../types/model';
 
@@ -24,15 +25,24 @@ interface ModelsContextValue {
 const ModelsContext = createContext<ModelsContextValue | null>(null);
 
 export function ModelsProvider({ children }: { children: ReactNode }) {
+  const { ready, isAuthenticated } = useAuth();
   const [models, setModels] = useState<Model[]>([]);
   const [loading, setLoading] = useState(true);
   const [alerts, setAlerts] = useState<AlertRecord[]>(mockAlertRecords);
 
   useEffect(() => {
+    // Espera a que Firebase restaure la sesión antes de pedir /models: si se
+    // lanza antes, apiFetch va sin token → 401 y `models` quedaría con el objeto
+    // de error (no un array), rompiendo el Dashboard. Se reintenta al autenticar.
+    if (!ready || !isAuthenticated) return;
     let active = true;
+    setLoading(true);
     getModels()
       .then((data) => {
-        if (active) setModels(data);
+        if (active) setModels(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (active) setModels([]);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -40,7 +50,7 @@ export function ModelsProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [ready, isAuthenticated]);
 
   const addModel = useCallback((model: Model) => {
     setModels((prev) => [...prev, model]);
