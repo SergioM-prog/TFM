@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Inbox, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Inbox, Lock, RefreshCw } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { InferenceCard } from '../features/inferences/InferenceCard';
 import { ProcessingInferenceCard } from '../features/inferences/ProcessingInferenceCard';
@@ -7,11 +7,22 @@ import { useInferenceFeed, SLOW_AFTER_MS } from '../features/inferences/useInfer
 import { INFERENCE_MODELS } from '../features/uploads/inferenceModels';
 import type { InferenceModel } from '../features/uploads/inferenceModels';
 import { useToast } from '../context/ToastContext';
+import { usePermissions } from '../context/PermissionsContext';
 
 export function InferencesPage() {
+  const { canView } = usePermissions();
+  // Only tabs for models the user may view; without permission it never appears.
+  const visibleModels = INFERENCE_MODELS.filter((m) => canView(m.id));
   const [active, setActive] = useState<InferenceModel['id']>(INFERENCE_MODELS[0].id);
   const { items, processing, loading, refreshing, error, refresh, archive } = useInferenceFeed(active);
   const { showToast } = useToast();
+
+  // Keep the active tab within the models the user can actually see.
+  useEffect(() => {
+    if (visibleModels.length && !visibleModels.some((m) => m.id === active)) {
+      setActive(visibleModels[0].id);
+    }
+  }, [visibleModels, active]);
 
   async function handleArchive(batchId: string) {
     try {
@@ -51,9 +62,24 @@ export function InferencesPage() {
         </button>
       </header>
 
+      {visibleModels.length === 0 ? (
+        /* Sin permiso de visualización sobre ningún modelo. */
+        <Card className="flex flex-col items-center justify-center p-12 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+            <Lock size={22} />
+          </span>
+          <p className="mt-4 text-sm font-medium text-slate-700 dark:text-slate-200">
+            No tienes acceso a las inferencias de ningún modelo
+          </p>
+          <p className="mt-1 max-w-sm text-xs text-slate-400 dark:text-slate-500">
+            Pide a un administrador que te conceda permiso de visualización sobre algún modelo.
+          </p>
+        </Card>
+      ) : (
+        <>
       {/* Pestañas por modelo */}
       <div className="mb-6 flex gap-1 border-b border-slate-200 dark:border-slate-800">
-        {INFERENCE_MODELS.map((m) => (
+        {visibleModels.map((m) => (
           <button
             key={m.id}
             type="button"
@@ -125,6 +151,8 @@ export function InferencesPage() {
             />
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

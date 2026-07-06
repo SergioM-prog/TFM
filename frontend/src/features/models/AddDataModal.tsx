@@ -5,6 +5,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../context/ToastContext';
 import { useUploads } from '../../context/UploadsContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { inferenceModelForCard } from '../uploads/inferenceModels';
 import type { Model } from '../../types/model';
 
@@ -29,11 +30,14 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
   const [submitted, setSubmitted] = useState(false);
   const { showToast } = useToast();
   const { startUpload } = useUploads();
+  const { canInfer } = usePermissions();
   const navigate = useNavigate();
 
   // Id del pipeline de ETL detrás de la tarjeta (p. ej. credit-risk → credit).
   // Si la tarjeta no mapea a un pipeline real, no se puede subir a inferencia.
   const inferenceModelId = inferenceModelForCard(model.id);
+  // Además del pipeline, el usuario necesita permiso para iterar este modelo.
+  const allowed = inferenceModelId ? canInfer(inferenceModelId) : false;
 
   function reset() {
     setFile(null);
@@ -46,7 +50,7 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
   }
 
   function handleUpload() {
-    if (!file || !inferenceModelId) return;
+    if (!file || !inferenceModelId || !allowed) return;
     // Fire-and-forget: la subida sigue en segundo plano aunque se cierre el modal.
     startUpload(inferenceModelId, file);
     setSubmitted(true);
@@ -80,7 +84,7 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
             <Button variant="secondary" onClick={handleClose}>
               Cancelar
             </Button>
-            <Button onClick={handleUpload} disabled={!file || !inferenceModelId}>
+            <Button onClick={handleUpload} disabled={!file || !inferenceModelId || !allowed}>
               Enviar a inferencia
             </Button>
           </>
@@ -94,6 +98,15 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
           <p className="text-sm text-amber-800 dark:text-amber-200">
             Este modelo no tiene un pipeline de ETL asociado, así que aún no admite subir datos para
             inferencia.
+          </p>
+        </div>
+      ) : !allowed ? (
+        /* El usuario no tiene permiso para iterar nuevos datos en este modelo. */
+        <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
+          <AlertCircle className="mt-0.5 shrink-0 text-slate-400" size={18} />
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            No tienes permiso para iterar nuevos datos en este modelo. Pide a un administrador que te
+            conceda el permiso.
           </p>
         </div>
       ) : submitted ? (

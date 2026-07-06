@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { ModelsProvider } from './context/ModelsContext';
+import { PermissionsProvider } from './context/PermissionsContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { UploadsProvider } from './context/UploadsContext';
@@ -14,13 +15,15 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
-          <ToastProvider>
-            <UploadsProvider>
-              <ModelsProvider>
-                <App />
-              </ModelsProvider>
-            </UploadsProvider>
-          </ToastProvider>
+          <PermissionsProvider>
+            <ToastProvider>
+              <UploadsProvider>
+                <ModelsProvider>
+                  <App />
+                </ModelsProvider>
+              </UploadsProvider>
+            </ToastProvider>
+          </PermissionsProvider>
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>

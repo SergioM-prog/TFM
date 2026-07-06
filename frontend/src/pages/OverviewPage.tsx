@@ -13,6 +13,7 @@ import {
   type ModelDrift, type PerfPoint,
 } from '../services/overviewService';
 import type { MetricPoint } from '../types/model';
+import { usePermissions } from '../context/PermissionsContext';
 
 // Modelos monitorizados (ids reales del backend). Solo 'credit-risk' tiene
 // monitorización de drift conectada hoy; el resto se muestra "sin datos".
@@ -21,6 +22,13 @@ const MONITORED = [
   { id: 'churn', label: 'churn_model' },
   { id: 'fraud', label: 'fraud_detection_model' },
 ];
+
+// Permission/inference id behind each monitored model, to gate by can_view.
+const MONITORED_PERM: Record<string, string> = {
+  'credit-risk': 'credit',
+  churn: 'telco',
+  fraud: 'paysim',
+};
 
 const LEVEL_BADGE: Record<string, { text: string; cls: string }> = {
   low:      { text: 'Bajo',     cls: 'bg-emerald-50 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30' },
@@ -86,6 +94,9 @@ function EmptyState({ note }: { note: string }) {
 
 export function OverviewPage() {
   const chart = useChartTheme();
+  const { canView } = usePermissions();
+  // Only the models the user may view (admins see all); the rest never appear.
+  const monitored = MONITORED.filter((m) => canView(MONITORED_PERM[m.id] ?? m.id));
   const [drift, setDrift] = useState<Record<string, ModelDrift | null>>({});
   const [perf, setPerf] = useState<PerfPoint[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,10 +115,10 @@ export function OverviewPage() {
     return () => { active = false; };
   }, []);
 
-  const driftedModels = MONITORED.filter((m) => drift[m.id]?.driftDetected).length;
-  const withData = MONITORED.filter((m) => drift[m.id]?.available).length;
+  const driftedModels = monitored.filter((m) => drift[m.id]?.driftDetected).length;
+  const withData = monitored.filter((m) => drift[m.id]?.available).length;
   const activeAlerts = driftedModels; // derivado de drift real (aún sin sistema de alertas propio)
-  const lastEval = MONITORED.map((m) => drift[m.id]?.evaluatedAt).filter(Boolean).sort().pop() ?? null;
+  const lastEval = monitored.map((m) => drift[m.id]?.evaluatedAt).filter(Boolean).sort().pop() ?? null;
 
   return (
     <div className="space-y-6">
@@ -129,12 +140,12 @@ export function OverviewPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <Kpi icon={<Boxes size={16} />} label="Modelos en Producción" value={MONITORED.length}
-          hint="crédito, churn, fraude" accent="bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300" />
+        <Kpi icon={<Boxes size={16} />} label="Modelos en Producción" value={monitored.length}
+          hint="visibles para ti" accent="bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300" />
         <Kpi icon={<TrendingUp size={16} />} label="Inferencias (hoy)" value="—"
           hint="sin fuente conectada" accent="bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300" />
         <Kpi icon={<BarChart3 size={16} />} label="Data Drift (modelos)"
-          value={loading ? '…' : `${driftedModels}/${MONITORED.length}`}
+          value={loading ? '…' : `${driftedModels}/${monitored.length}`}
           hint={withData ? `${withData} con monitorización` : 'sin datos'} accent="bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-300" />
         <Kpi icon={<Bell size={16} />} label="Alertas Activas" value={loading ? '…' : activeAlerts}
           hint={activeAlerts ? 'Requiere atención' : 'todo estable'}
@@ -202,7 +213,7 @@ export function OverviewPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {MONITORED.map((m) => {
+                {monitored.map((m) => {
                   const d = drift[m.id];
                   const level = driftLevel(d?.available ? d.globalPsi : null);
                   const badge = LEVEL_BADGE[level];
