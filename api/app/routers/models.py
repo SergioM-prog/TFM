@@ -13,7 +13,6 @@ imports are done lazily inside each handler so the service starts without them.
 """
 from __future__ import annotations
 
-import json
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
@@ -161,60 +160,10 @@ def trigger_retrain(model_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Modelo no encontrado")
     require_infer(request, _perm_model(model_id))
 
-    from datetime import datetime
+    from mlops.config.dataset_configs import IMPAGO_CREDITO
+    from .projects import submit_retrain
 
-    from google.cloud import aiplatform
-    from mlops.config.dataset_configs import IMPAGO_CREDITO as cfg
-
-    aiplatform.init(project=settings.project_id, location=settings.region)
-    pipeline_root = settings.pipeline_root()
-    template_uri = f"{pipeline_root}/{cfg.name}/training_pipeline.yaml"
-    reference_uri = f"{pipeline_root}/{cfg.name}/reference_sample.parquet"
-
-    params = {
-        "project_id": settings.project_id,
-        "region": settings.region,
-        "pipeline_root": pipeline_root,
-        "config_json": cfg.to_json(),
-        "dataset_name": cfg.name,
-        "bq_dataset": cfg.bq_dataset,
-        "bq_table": cfg.bq_table,
-        "target_col": cfg.target_col,
-        "cat_cols_json": json.dumps(cfg.cat_cols),
-        "sim_fraction": cfg.sim_fraction,
-        "test_fraction": cfg.test_fraction,
-        "random_state": cfg.random_state,
-        "model_display_name": cfg.model_display_name,
-        "min_auc_threshold": cfg.min_auc_threshold,
-        "serving_container": cfg.serving_container,
-        "n_estimators": cfg.lgbm.n_estimators,
-        "learning_rate": cfg.lgbm.learning_rate,
-        "num_leaves": cfg.lgbm.num_leaves,
-        "inherit_champion_params": cfg.inherit_champion_params,
-        "reference_gcs_uri": reference_uri,
-    }
-    try:
-        job = aiplatform.PipelineJob(
-            display_name=f"{cfg.name}-retrain-ui-{datetime.utcnow().strftime('%Y%m%d-%H%M')}",
-            template_path=template_uri,
-            pipeline_root=pipeline_root,
-            parameter_values=params,
-            enable_caching=False,
-        )
-        submit_kwargs = {}
-        if settings.training_service_account:
-            submit_kwargs["service_account"] = settings.training_service_account
-        job.submit(**submit_kwargs)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Error lanzando el pipeline: {exc}")
-
-    return {
-        "status": "submitted",
-        "job": job.resource_name,
-        "display_name": job.display_name,
-        "console_url": (f"https://console.cloud.google.com/vertex-ai/locations/"
-                        f"{settings.region}/pipelines/runs/{job.name}?project={settings.project_id}"),
-    }
+    return submit_retrain(IMPAGO_CREDITO)
 
 
 @router.post("/models/{model_id}/promote")

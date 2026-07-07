@@ -80,6 +80,31 @@ resource "google_bigquery_table_iam_member" "api_archived_editor" {
   member     = "serviceAccount:${local.api_sa_email}"
 }
 
+# The observability endpoints (/projects/* and /models/{id}/drift) read the
+# monitoring tables (data_drift, model_performance, training_runs).
+resource "google_bigquery_dataset_iam_member" "api_monitoring_viewer" {
+  project    = var.project_id
+  dataset_id = "ml_monitoring"
+  role       = "roles/bigquery.dataViewer"
+  member     = "serviceAccount:${local.api_sa_email}"
+}
+
+# Launching a retrain (POST /projects/{id}/retrain) creates a Vertex AI
+# PipelineJob, which requires aiplatform.user in addition to actAs training SA.
+resource "google_project_iam_member" "api_aiplatform_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${local.api_sa_email}"
+}
+
+# The training pipeline logs each run to ml_monitoring.training_runs.
+resource "google_bigquery_dataset_iam_member" "training_monitoring_writer" {
+  project    = var.project_id
+  dataset_id = "ml_monitoring"
+  role       = "roles/bigquery.dataEditor"
+  member     = "serviceAccount:${local.training_sa_email}"
+}
+
 # ---- Admin panel: user management + per-model permissions ----
 
 # The API reads and writes users/permissions across the whole app_data dataset.

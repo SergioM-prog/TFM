@@ -30,6 +30,7 @@ from mlops.components.monitoring_components import (
     load_reference_data,
     load_new_production_batch,
     run_evidently_drift_report,
+    evaluate_champion_performance,
     decide_and_trigger_retrain,
 )
 
@@ -55,6 +56,7 @@ def monitoring_pipeline(
     watermark_gcs_uri: str,          # gs://.../monitoring_watermark.json
     report_gcs_prefix: str,          # gs://.../drift_reports/ (componente añade timestamp)
     pipeline_yaml_gcs_uri: str,      # gs://.../compiled_pipeline.yaml
+    drift_severity: float = 0.0,     # >0 = perturbación sintética del batch (simular drift)
 ):
     # ── Paso 1: Cargar datos de referencia (muestra del último entrenamiento) ─
     ref_task = load_reference_data(
@@ -67,6 +69,7 @@ def monitoring_pipeline(
         project_id        = project_id,
         config_json       = config_json,
         watermark_gcs_uri = watermark_gcs_uri,
+        drift_severity    = drift_severity,
     )
     new_task.after(ref_task)
 
@@ -77,6 +80,14 @@ def monitoring_pipeline(
         config_json    = config_json,
         project_id     = project_id,
         report_gcs_uri = report_gcs_prefix,
+    )
+
+    # ── Paso 3b: Concept drift — performance del champion sobre el batch ─────
+    evaluate_champion_performance(
+        new_data    = new_task.outputs["new_data"],
+        config_json = config_json,
+        project_id  = project_id,
+        region      = region,
     )
 
     # ── Paso 4: Decisión de reentrenamiento ───────────────────────────────────
@@ -134,6 +145,8 @@ def run_monitoring_pipeline(
     region: str,
     cfg: DatasetPipelineConfig,
     env: str = "dev",
+    drift_severity: float = 0.0,
+    wait: bool = False,
 ) -> None:
     pipeline_root = _pipeline_root(project_id, cfg, env)
     aiplatform.init(project=project_id, location=region)
@@ -150,16 +163,21 @@ def run_monitoring_pipeline(
     )
     print(f"YAML subido -> gs://{bucket_name}/{blob_path}")
 
+    params = _build_parameter_values(project_id, region, cfg, env)
+    params["drift_severity"] = drift_severity
     job = aiplatform.PipelineJob(
         display_name     = f"{cfg.name}-monitoring-{datetime.now().strftime('%Y%m%d-%H%M')}",
         template_path    = "monitoring_pipeline.yaml",
         pipeline_root    = pipeline_root,
-        parameter_values = _build_parameter_values(project_id, region, cfg, env),
+        parameter_values = params,
         enable_caching   = False,
     )
     job.submit()
-    print(f"Monitoring pipeline lanzado: {job.resource_name}")
+    print(f"Monitoring pipeline lanzado: {job.resource_name} (severity={drift_severity})")
     print(f"Consola: https://console.cloud.google.com/vertex-ai/pipelines?project={project_id}")
+    if wait:
+        job.wait()
+        print(f"Pipeline finalizado con estado: {job.state}")
 
 
 # ---------------------------------------------------------------------------
@@ -255,6 +273,10 @@ if __name__ == "__main__":
              "Si se omite, lanza el pipeline una sola vez.",
     )
     parser.add_argument("--compile-only", action="store_true")
+    parser.add_argument("--drift-severity", type=float, default=0.0,
+                        help="Perturbación sintética del batch (0 = sin simulación)")
+    parser.add_argument("--wait", action="store_true",
+                        help="Bloquear hasta que el pipeline termine")
     parser.add_argument(
         "--service-account",
         default=None,
@@ -277,8 +299,10 @@ if __name__ == "__main__":
         )
     else:
         run_monitoring_pipeline(
-            project_id = args.project,
-            region     = args.region,
-            cfg        = cfg,
-            env        = args.env,
+            project_id     = args.project,
+            region         = args.region,
+            cfg            = cfg,
+            env            = args.env,
+            drift_severity = args.drift_severity,
+            wait           = args.wait,
         )

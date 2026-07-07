@@ -21,6 +21,7 @@ import json
 from datetime import datetime
 
 import kfp
+from kfp import dsl
 from kfp.dsl import pipeline
 from google.cloud import aiplatform
 
@@ -32,6 +33,7 @@ from mlops.components.training_components import (
     evaluate_model,
     register_model_to_registry,
     save_reference_sample,
+    log_training_run,
 )
 
 
@@ -65,17 +67,22 @@ def training_pipeline(
     n_estimators: int,
     learning_rate: float,
     num_leaves: int,
-    inherit_champion_params: bool,
+    hp_strategy: str,                # "inherit" | "search" | "fixed"
+    feature_engineering: str,        # "baseline" | "scaled" | "log_scaled"
+    train_window_rows: int,          # 0 = tabla completa
+    window_watermark_gcs_uri: str,   # watermark de monitorización (ventana móvil)
     reference_gcs_uri: str,          # gs://.../reference_sample.parquet (pre-calculada)
 ):
     # ── Paso 1: Extraer datos desde BigQuery ──────────────────────────────────
     extract_task = extract_from_bigquery(
-        project_id   = project_id,
-        bq_dataset   = bq_dataset,
-        bq_table     = bq_table,
-        target_col   = target_col,
-        sim_fraction = sim_fraction,
-        random_state = random_state,
+        project_id               = project_id,
+        bq_dataset               = bq_dataset,
+        bq_table                 = bq_table,
+        target_col               = target_col,
+        sim_fraction             = sim_fraction,
+        random_state             = random_state,
+        train_window_rows        = train_window_rows,
+        window_watermark_gcs_uri = window_watermark_gcs_uri,
     )
     # La tabla completa se carga en pandas (varios GB); la máquina por defecto
     # (e2-standard-4, 16 GB) provoca OOM. Vertex mapea estos límites a una máquina mayor.
@@ -92,11 +99,12 @@ def training_pipeline(
 
     # ── Paso 3: Preprocesar y dividir train/test ──────────────────────────────
     preprocess_task = preprocess_and_split(
-        train_test_data = extract_task.outputs["train_test_data"],
-        target_col      = target_col,
-        cat_cols_json   = cat_cols_json,
-        test_fraction   = test_fraction,
-        random_state    = random_state,
+        train_test_data     = extract_task.outputs["train_test_data"],
+        target_col          = target_col,
+        cat_cols_json       = cat_cols_json,
+        test_fraction       = test_fraction,
+        random_state        = random_state,
+        feature_engineering = feature_engineering,
     )
     preprocess_task.set_cpu_limit("4").set_memory_limit("32G")
 
@@ -108,7 +116,7 @@ def training_pipeline(
         learning_rate           = learning_rate,
         num_leaves              = num_leaves,
         random_state            = random_state,
-        inherit_champion_params = inherit_champion_params,
+        hp_strategy             = hp_strategy,
         model_display_name      = model_display_name,
         project_id              = project_id,
         region                  = region,
@@ -138,6 +146,20 @@ def training_pipeline(
     register_task.after(eval_task)
     register_task.after(ref_task)
 
+    # ── Paso 7: Registrar el experimento en BigQuery (training_runs) ─────────
+    log_training_run(
+        model_artifact      = train_task.outputs["model_artifact"],
+        metrics             = eval_task.outputs["metrics"],
+        registered_model    = register_task.output,
+        project_id          = project_id,
+        model_name          = dataset_name,
+        feature_engineering = feature_engineering,
+        hp_strategy         = hp_strategy,
+        train_window_rows   = train_window_rows,
+        train_offset_rows   = extract_task.outputs["Output"],
+        pipeline_job        = dsl.PIPELINE_JOB_NAME_PLACEHOLDER,
+    )
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -159,6 +181,14 @@ def _build_parameter_values(
     """Extrae del config todos los valores que el pipeline necesita para orquestar."""
     pipeline_root     = _pipeline_root(project_id, cfg, env)
     reference_gcs_uri = f"{pipeline_root}/{cfg.name}/reference_sample.parquet"
+    # El watermark vive en el root del monitoring pipeline (otro bucket)
+    window_watermark  = (
+        f"gs://{project_id}-tfm-iadata-data-{env}/vertex_pipelines/"
+        f"{cfg.name}/monitoring_watermark.json"
+    )
+    hp_strategy = cfg.hp_strategy or (
+        "inherit" if cfg.inherit_champion_params else "search"
+    )
     lgbm = cfg.lgbm
     return {
         "project_id":              project_id,
@@ -176,11 +206,14 @@ def _build_parameter_values(
         "model_display_name":      cfg.model_display_name,
         "min_auc_threshold":       cfg.min_auc_threshold,
         "serving_container":       cfg.serving_container,
-        "n_estimators":            lgbm.n_estimators,
-        "learning_rate":           lgbm.learning_rate,
-        "num_leaves":              lgbm.num_leaves,
-        "inherit_champion_params": cfg.inherit_champion_params,
-        "reference_gcs_uri":       reference_gcs_uri,
+        "n_estimators":             lgbm.n_estimators,
+        "learning_rate":            lgbm.learning_rate,
+        "num_leaves":               lgbm.num_leaves,
+        "hp_strategy":              hp_strategy,
+        "feature_engineering":      cfg.feature_engineering,
+        "train_window_rows":        cfg.train_window_rows,
+        "window_watermark_gcs_uri": window_watermark,
+        "reference_gcs_uri":        reference_gcs_uri,
     }
 
 
@@ -203,6 +236,15 @@ def run_training_pipeline(
     pipeline_root = _pipeline_root(project_id, cfg, env)
     aiplatform.init(project=project_id, location=region)
     compile_training_pipeline()
+
+    # Subir el YAML compilado a GCS: es el template que usa la API
+    # (POST /projects/{id}/retrain) para relanzar el entrenamiento.
+    from google.cloud import storage
+    bkt_name, prefix = pipeline_root.replace("gs://", "").split("/", 1)
+    storage.Client(project=project_id).bucket(bkt_name).blob(
+        f"{prefix}/{cfg.name}/training_pipeline.yaml"
+    ).upload_from_filename("training_pipeline.yaml")
+    print(f"Template subido -> {pipeline_root}/{cfg.name}/training_pipeline.yaml")
 
     job = aiplatform.PipelineJob(
         display_name     = f"{cfg.name}-training-{datetime.now().strftime('%Y%m%d-%H%M')}",

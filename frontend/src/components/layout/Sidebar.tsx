@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Database, FlaskConical, Boxes, History, Activity,
-  BellRing, Settings, PanelLeftClose, PanelLeft, LogOut, Hexagon, ShieldCheck,
+  BellRing, ListChecks, Settings, PanelLeftClose, PanelLeft, LogOut, Hexagon, ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
@@ -20,6 +20,7 @@ const links = [
   { to: '/inferencias', label: 'Inferencias', icon: History, end: false },
   { to: '/monitorizacion', label: 'Monitorización', icon: Activity, end: false },
   { to: '/alertas', label: 'Alertas', icon: BellRing, end: false },
+  { to: '/centro-alertas', label: 'Centro de Alertas', icon: ListChecks, end: false },
   { to: '/ajustes', label: 'Configuración', icon: Settings, end: false },
 ];
 
@@ -41,9 +42,6 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
     logout();
     navigate('/login', { replace: true });
   }
-
-  const selectCls =
-    'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200';
 
   return (
     <aside
@@ -86,40 +84,6 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           ))}
         </nav>
 
-        {/* Filtros rápidos (visuales — pendientes de cablear a un filtro global) */}
-        {!collapsed && (
-          <div className="mt-6 space-y-3 px-4">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Filtros rápidos</p>
-            <div>
-              <label className="mb-1 block text-xs text-slate-500 dark:text-slate-400">Dataset</label>
-              <select className={selectCls} defaultValue="all">
-                <option value="all">Todos</option>
-                <option value="credit">credit_scoring</option>
-                <option value="telco">churn_data</option>
-                <option value="paysim">fraud_data</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-slate-500 dark:text-slate-400">Modelo</label>
-              <select className={selectCls} defaultValue="all">
-                <option value="all">Todos</option>
-                <option value="credit-risk">credit_score_model</option>
-                <option value="churn">churn_model</option>
-                <option value="fraud">fraud_detection_model</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-slate-500 dark:text-slate-400">Rango de fechas</label>
-              <input type="date" className={selectCls} />
-            </div>
-            <button
-              type="button"
-              className="w-full rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-600 px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-            >
-              Aplicar filtros
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Footer: usuario + tema + colapsar */}
