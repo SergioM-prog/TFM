@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Loader2, GitCompare, Search, Filter } from 'lucide-react';
 import { useModels } from '../context/ModelsContext';
+import { usePermissions } from '../context/PermissionsContext';
 import { ModelCard } from '../features/models/ModelCard';
 import { ComparisonModal } from '../features/models/ComparisonModal';
 import { useNewInferenceData } from '../features/inferences/useNewInferenceData';
@@ -24,6 +25,7 @@ const statusOptions: { value: StatusFilter; label: string }[] = [
 export function DashboardPage() {
   const navigate = useNavigate();
   const { models, loading } = useModels();
+  const { canView } = usePermissions();
   const modelsWithNewData = useNewInferenceData();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -47,6 +49,7 @@ export function DashboardPage() {
   // Filtra por texto y estado ANTES de agrupar (nivel global).
   const query = search.trim().toLowerCase();
   const filteredModels = models.filter((m) => {
+    if (!canView(m.id)) return false; // oculta modelos sin permiso (mock => todo visible)
     const matchesSearch = m.name.toLowerCase().includes(query);
     const matchesStatus = statusFilter === 'all' || m.status === statusFilter;
     return matchesSearch && matchesStatus;
