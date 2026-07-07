@@ -7,41 +7,52 @@ set -euo pipefail
 
 APP_NAME="tfm-iadata"
 
-# git considers the mounted repo "dubious" (owned by the host user); allow it so
+# Non-interactive mode for CI/CD: skip logins/prompts (auth must already exist,
+# e.g. via Workload Identity Federation), read ENV/PROJECT/REGION from gcloud
+# config or env, and never prompt for destroy. SKIP_DATA=1 skips CSV upload +
+# ETL (deploys infra + images + templates only). Local runs leave both at 0.
+NONINTERACTIVE="${NONINTERACTIVE:-0}"
+SKIP_DATA="${SKIP_DATA:-0}"
+
+# git considers the checkout/mounted repo "dubious" (foreign owner); allow it so
 # the short SHA can tag images (otherwise we fall back to a timestamp).
-git config --global --add safe.directory /workspace >/dev/null 2>&1 || true
+git config --global --add safe.directory "$(pwd)" >/dev/null 2>&1 || true
 
 # --- Sanity: we must be at the repo root (mounted) ---------------------------
 [ -d datasets ] || { echo "Error: 'datasets/' not found. Run the host launcher from the repo root."; exit 1; }
 [ -f data/ingestion/Dockerfile ] || { echo "Error: 'data/ingestion/Dockerfile' not found."; exit 1; }
 [ -f api/cloudbuild.yaml ] || { echo "Error: 'api/cloudbuild.yaml' not found."; exit 1; }
 
-# --- Authenticate inside the container (creds persist in the mounted volume) --
-if [ -z "$(gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null)" ]; then
-  echo ""
-  echo ">>> No active gcloud account. Opening login (copy the URL into your"
-  echo "    browser and paste the verification code back here)..."
-  gcloud auth login --no-launch-browser
-fi
+# --- Authenticate (skipped in CI: auth is already set up, e.g. via WIF) -------
+if [ "$NONINTERACTIVE" != "1" ]; then
+  if [ -z "$(gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null)" ]; then
+    echo ""
+    echo ">>> No active gcloud account. Opening login (copy the URL into your"
+    echo "    browser and paste the verification code back here)..."
+    gcloud auth login --no-launch-browser
+  fi
 
-ADC_PATH="${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json"
-if [ ! -f "$ADC_PATH" ]; then
-  echo ""
-  echo ">>> No Application Default Credentials (needed by Terraform). Opening ADC login..."
-  gcloud auth application-default login --no-launch-browser
+  ADC_PATH="${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json"
+  if [ ! -f "$ADC_PATH" ]; then
+    echo ""
+    echo ">>> No Application Default Credentials (needed by Terraform). Opening ADC login..."
+    gcloud auth application-default login --no-launch-browser
+  fi
 fi
 
 # --- Project / region (persist in the mounted config volume) -----------------
-PROJECT_ID=$(gcloud config get-value project 2>/dev/null || true)
+PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null || true)}"
 if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "(unset)" ]; then
+  [ "$NONINTERACTIVE" = "1" ] && { echo "Error: PROJECT_ID not set (gcloud config / env)."; exit 1; }
   read -p "GCP project id: " PROJECT_ID
-  gcloud config set project "$PROJECT_ID" >/dev/null
 fi
-REGION=$(gcloud config get-value compute/region 2>/dev/null || true)
+gcloud config set project "$PROJECT_ID" >/dev/null
+REGION="${REGION:-$(gcloud config get-value compute/region 2>/dev/null || true)}"
 if [ -z "$REGION" ] || [ "$REGION" = "(unset)" ]; then
+  [ "$NONINTERACTIVE" = "1" ] && { echo "Error: REGION not set (gcloud config / env)."; exit 1; }
   read -p "GCP region (e.g. europe-west1): " REGION
-  gcloud config set compute/region "$REGION" >/dev/null
 fi
+gcloud config set compute/region "$REGION" >/dev/null
 
 # Set the ADC quota/billing project. APIs like identitytoolkit (Firebase Auth)
 # reject requests from user ADC that has no quota project, and the Python SDK
@@ -53,14 +64,18 @@ echo "========================================"
 echo "  TFM-IA-DATA — full stack on GCP"
 echo "========================================"
 echo ""
-read -p "Which environment do you want to deploy? (dev, prod): " ENV
+ENV="${ENV:-}"
+if [ -z "$ENV" ]; then
+  [ "$NONINTERACTIVE" = "1" ] && { echo "Error: ENV not set."; exit 1; }
+  read -p "Which environment do you want to deploy? (dev, prod): " ENV
+fi
 [ -z "${ENV:-}" ] && { echo "Error: you must specify an environment."; exit 1; }
 [ -d "infra/terraform/envs/$ENV" ] || { echo "Error: infra/terraform/envs/$ENV does not exist."; exit 1; }
 
 STATE_BUCKET="${PROJECT_ID}-tfstate"
 RAW_BUCKET="${PROJECT_ID}-raw-data-bucket-${ENV}"
 REPO="${APP_NAME}-etl-${ENV}"
-IMAGE_TAG="$(git -C /workspace rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
+IMAGE_TAG="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/etl:${IMAGE_TAG}"
 FRONTEND_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/frontend:${IMAGE_TAG}"
 API_IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/api:${IMAGE_TAG}"
@@ -83,8 +98,10 @@ echo "ETL image    : $IMAGE_URI"
 echo "Front image  : $FRONTEND_IMAGE_URI"
 echo "API image    : $API_IMAGE_URI"
 echo ""
-read -p "Continue with this deployment? (yes/no): " CONFIRM
-[ "$CONFIRM" = "yes" ] || { echo "Cancelled."; exit 1; }
+if [ "$NONINTERACTIVE" != "1" ]; then
+  read -p "Continue with this deployment? (yes/no): " CONFIRM
+  [ "$CONFIRM" = "yes" ] || { echo "Cancelled."; exit 1; }
+fi
 
 apply_layer() {
   local layer="$1"; shift
@@ -183,34 +200,41 @@ if [ "$ENV" = "dev" ] && [ -n "$API_URL" ] && [ -n "$ADMIN_BOOTSTRAP_EMAIL" ]; t
   esac
 fi
 
-# PHASE 6 — Upload source CSVs to the raw bucket (idempotent)
-echo ""
-echo ">>> PHASE 6: Uploading source CSVs to gs://$RAW_BUCKET ..."
-UPLOADS=(
-  "credit:datasets/credito_impago/df_completo_cr.csv:credit_data"
-  "telco:datasets/telco_churn/WA_Fn-UseC_-Telco-Customer-Churn.csv:telco_data"
-  "paysim:datasets/paysim_fraud/PS_20174392719_1491204439457_log.csv:paysim_data"
-)
-for entry in "${UPLOADS[@]}"; do
-  IFS=":" read -r THEME LOCAL PREFIX <<< "$entry"
-  if [ -f "$LOCAL" ]; then
-    echo "  uploading $THEME: $LOCAL -> gs://$RAW_BUCKET/$PREFIX/"
-    gsutil -m cp "$LOCAL" "gs://$RAW_BUCKET/$PREFIX/"
-  else
-    echo "  skip $THEME: $LOCAL not present locally"
-  fi
-done
-echo "Source upload complete."
+# PHASES 6-7 — Data: upload CSVs + run ETL. Skipped when SKIP_DATA=1 (CD keeps
+# BigQuery untouched; re-ingest is a deliberate, separate action).
+if [ "$SKIP_DATA" = "1" ]; then
+  echo ""
+  echo ">>> PHASES 6-7: Skipping CSV upload + ETL (SKIP_DATA=1)."
+else
+  # PHASE 6 — Upload source CSVs to the raw bucket (idempotent)
+  echo ""
+  echo ">>> PHASE 6: Uploading source CSVs to gs://$RAW_BUCKET ..."
+  UPLOADS=(
+    "credit:datasets/credito_impago/df_completo_cr.csv:credit_data"
+    "telco:datasets/telco_churn/WA_Fn-UseC_-Telco-Customer-Churn.csv:telco_data"
+    "paysim:datasets/paysim_fraud/PS_20174392719_1491204439457_log.csv:paysim_data"
+  )
+  for entry in "${UPLOADS[@]}"; do
+    IFS=":" read -r THEME LOCAL PREFIX <<< "$entry"
+    if [ -f "$LOCAL" ]; then
+      echo "  uploading $THEME: $LOCAL -> gs://$RAW_BUCKET/$PREFIX/"
+      gsutil -m cp "$LOCAL" "gs://$RAW_BUCKET/$PREFIX/"
+    else
+      echo "  skip $THEME: $LOCAL not present locally"
+    fi
+  done
+  echo "Source upload complete."
 
-# PHASE 7 — Run the ETL jobs and WAIT (data must be in BigQuery before training)
-echo ""
-echo ">>> PHASE 7: Running ETL jobs (blocking until each finishes)..."
-for THEME in credit paysim telco; do
-  JOB="etl-${THEME}-${ENV}"
-  echo "  executing $JOB ..."
-  gcloud run jobs execute "$JOB" --region "$REGION" --project "$PROJECT_ID" --wait
-done
-echo "ETL jobs finished; model-ready tables are populated."
+  # PHASE 7 — Run the ETL jobs and WAIT (data must be in BigQuery before training)
+  echo ""
+  echo ">>> PHASE 7: Running ETL jobs (blocking until each finishes)..."
+  for THEME in credit paysim telco; do
+    JOB="etl-${THEME}-${ENV}"
+    echo "  executing $JOB ..."
+    gcloud run jobs execute "$JOB" --region "$REGION" --project "$PROJECT_ID" --wait
+  done
+  echo "ETL jobs finished; model-ready tables are populated."
+fi
 
 # PHASE 8 — Publish pipeline templates to GCS for ALL datasets (no training).
 # Compiles training + monitoring once and uploads them per-dataset so the panel
@@ -229,8 +253,8 @@ echo "Deployment finished for environment '$ENV'."
 [ -n "$FRONTEND_URL" ] && echo "Open the panel at: $FRONTEND_URL"
 echo "========================================"
 
-# OPTIONAL DESTROY — dev only (leaves nothing behind)
-if [ "$ENV" = "dev" ]; then
+# OPTIONAL DESTROY — dev only, interactive only (never in CI/CD)
+if [ "$ENV" = "dev" ] && [ "$NONINTERACTIVE" != "1" ]; then
   echo ""
   read -p "Run terraform destroy for dev (removes ALL resources)? (destroy/no): " DESTROY
   if [ "$DESTROY" = "destroy" ]; then

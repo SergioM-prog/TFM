@@ -1,0 +1,91 @@
+name: CD
+
+# Despliegue continuo del stack en GCP.
+#   - PR a main      -> solo valida Terraform (sin apply). Seguro.
+#   - push a main    -> deploy real (al mergear).
+#   - manual         -> "recuperar todo" tras un destroy (workflow_dispatch).
+# Alcance del deploy: infra (3 capas) + imágenes + templates de pipelines.
+# NO re-ingesta datos ni entrena (eso se hace desde el panel). run.sh corre en
+# modo no interactivo (NONINTERACTIVE=1, SKIP_DATA=1).
+#
+# Requisitos en GCP (Workload Identity Federation, keyless) — configurar una vez:
+#   - Un Workload Identity Pool + Provider para GitHub OIDC.
+#   - Una service account de deploy con permisos suficientes (Terraform sobre
+#     las 3 capas + Cloud Build + Artifact Registry + Storage + IAM admin).
+#   - Binding: la SA puede ser suplantada por este repo/rama vía WIF.
+# Y en GitHub (Settings -> Secrets and variables -> Actions):
+#   secrets: WIF_PROVIDER  (projects/N/locations/global/workloadIdentityPools/.../providers/...)
+#            DEPLOY_SERVICE_ACCOUNT  (deploy-...@PROJECT.iam.gserviceaccount.com)
+#   vars:    GCP_PROJECT_ID, GCP_REGION
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write   # necesario para WIF (OIDC)
+
+concurrency:
+  # Un deploy a la vez por rama: no cancelar un apply en curso (corrompería state).
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # PR: valida el Terraform sin tocar nada (sin backend ni credenciales).
+  validate:
+    if: github.event_name == 'pull_request'
+    name: Validate Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: terraform validate (todas las capas)
+        run: |
+          for layer in 00_base 01_data 02_app; do
+            dir="infra/terraform/envs/dev/$layer"
+            echo ">>> $dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done
+
+  # Merge a main (o manual): deploy real.
+  deploy:
+    if: github.event_name != 'pull_request'
+    name: Deploy to GCP
+    runs-on: ubuntu-latest
+    env:
+      ENV: dev
+      NONINTERACTIVE: "1"
+      SKIP_DATA: "1"
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Auth to GCP (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mlops deps (para publicar templates)
+        run: pip install -r mlops/requirements.txt
+
+      - name: Deploy (infra + imágenes + templates, sin datos)
+        run: bash deploy/run.sh
