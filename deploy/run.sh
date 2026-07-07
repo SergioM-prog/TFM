@@ -6,7 +6,6 @@
 set -euo pipefail
 
 APP_NAME="tfm-iadata"
-PY=python3
 
 # git considers the mounted repo "dubious" (owned by the host user); allow it so
 # the short SHA can tag images (otherwise we fall back to a timestamp).
@@ -213,26 +212,12 @@ for THEME in credit paysim telco; do
 done
 echo "ETL jobs finished; model-ready tables are populated."
 
-# PHASE 8 — Train the first champion (blocking) once data is in BigQuery
+# PHASE 8 — Training is intentionally NOT run at deploy time. Provision the
+# infra/data only; launch training afterwards from the panel (Alertas ->
+# "Reentrenar proyecto") or with `python -m mlops.scripts.run_experiments
+# --dataset all`. Until a champion is registered, the panel shows empty states.
 echo ""
-echo ">>> PHASE 8: Launching the training pipeline and waiting for a champion..."
-TRAINING_SA="training-${ENV}@${PROJECT_ID}.iam.gserviceaccount.com"
-# The deploy identity must be allowed to submit a job that runs as the training
-# SA (actAs). Detect whether we are a user or a service account.
-DEPLOY_ACCOUNT="$(gcloud config get-value account 2>/dev/null || true)"
-case "$DEPLOY_ACCOUNT" in
-  *gserviceaccount.com) DEPLOY_MEMBER="serviceAccount:$DEPLOY_ACCOUNT" ;;
-  *)                    DEPLOY_MEMBER="user:$DEPLOY_ACCOUNT" ;;
-esac
-if [ -n "$DEPLOY_ACCOUNT" ]; then
-  gcloud iam service-accounts add-iam-policy-binding "$TRAINING_SA" \
-    --project "$PROJECT_ID" --member="$DEPLOY_MEMBER" \
-    --role="roles/iam.serviceAccountUser" >/dev/null
-fi
-"$PY" -m mlops.pipelines.training_pipeline \
-  --project "$PROJECT_ID" --region "$REGION" --env "$ENV" \
-  --dataset impago_credito --service-account "$TRAINING_SA" --wait
-echo "Training pipeline finished; the first champion is registered."
+echo ">>> PHASE 8: Skipping training (run it from the panel or run_experiments)."
 
 echo ""
 echo "========================================"
