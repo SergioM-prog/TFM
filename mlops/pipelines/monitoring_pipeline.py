@@ -23,7 +23,7 @@ from datetime import datetime
 
 import kfp
 from kfp.dsl import pipeline
-from google.cloud import aiplatform, scheduler_v1
+from google.cloud import aiplatform
 
 from mlops.config.dataset_configs import CONFIGS, DatasetPipelineConfig
 from mlops.components.monitoring_components import (
@@ -220,6 +220,9 @@ def schedule_monitoring(
     }
 
     sa = service_account or f"vertex-pipelines@{project_id}.iam.gserviceaccount.com"
+    # Import perezoso: solo el scheduling necesita Cloud Scheduler; compilar/
+    # publicar los templates no, y así no exige el paquete en ese entorno.
+    from google.cloud import scheduler_v1
     scheduler_client = scheduler_v1.CloudSchedulerClient()
     parent     = f"projects/{project_id}/locations/{region}"
     job_name   = f"{parent}/jobs/{cfg.name}-monitoring"

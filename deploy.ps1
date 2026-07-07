@@ -40,8 +40,10 @@ if (-not (Test-DockerRunning)) {
 }
 
 # 2) Build the deployer image on first run (cached afterwards).
-docker image inspect $Image 2>$null 1>$null
-if ($LASTEXITCODE -ne 0) {
+# `docker images -q` prints the id if present and nothing otherwise, without
+# writing to stderr — so it won't trip $ErrorActionPreference="Stop" the way
+# `docker image inspect` does on a missing image (first run).
+if (-not (docker images -q $Image)) {
   Write-Host ">>> Building the deployer image (first run only)..."
   docker build -t $Image (Join-Path $Here "deploy")
 }
