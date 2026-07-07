@@ -15,12 +15,25 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
+from ..authz import can_view, require_infer, require_view
 from ..config import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# Catalogue card id -> permission/inference model id (credit, telco, paysim).
+_CARD_TO_MODEL = {
+    "credit-risk": "credit",
+    "fraud-detection": "paysim",
+    "churn-bancario": "telco",
+}
+
+
+def _perm_model(card_id: str) -> str:
+    """Permission id behind a catalogue card (defaults to the card id itself)."""
+    return _CARD_TO_MODEL.get(card_id, card_id)
 
 # The champion is served from the Vertex AI Model Registry; the API never loads
 # the artifacts (the inbound job does). Metric fields below are template values
@@ -66,22 +79,26 @@ _CREDIT_RISK_BASE = {
 
 
 @router.get("/models")
-def list_models():
-    return [_CREDIT_RISK_BASE]
+def list_models(request: Request):
+    # Only the models the caller may view (admins see all); a user without the
+    # permission never learns the model exists.
+    return [m for m in [_CREDIT_RISK_BASE] if can_view(request, _perm_model(m["id"]))]
 
 
 @router.get("/models/{model_id}")
-def get_model(model_id: str):
+def get_model(model_id: str, request: Request):
     if model_id != "credit-risk":
         raise HTTPException(status_code=404, detail="Modelo no encontrado")
+    require_view(request, _perm_model(model_id))
     return _CREDIT_RISK_BASE
 
 
 @router.get("/models/{model_id}/drift")
-def get_drift(model_id: str):
+def get_drift(model_id: str, request: Request):
     """Latest monitoring run: per-feature drift from BigQuery."""
     if model_id != "credit-risk":
         raise HTTPException(status_code=404, detail="Modelo no encontrado")
+    require_view(request, _perm_model(model_id))
 
     from google.cloud import bigquery
 
@@ -137,10 +154,11 @@ def get_drift(model_id: str):
 
 
 @router.post("/models/{model_id}/retrain")
-def trigger_retrain(model_id: str):
+def trigger_retrain(model_id: str, request: Request):
     """Launch the training pipeline on Vertex AI (user decision)."""
     if model_id != "credit-risk":
         raise HTTPException(status_code=404, detail="Modelo no encontrado")
+    require_infer(request, _perm_model(model_id))
 
     from mlops.config.dataset_configs import IMPAGO_CREDITO
     from .projects import submit_retrain
@@ -149,10 +167,11 @@ def trigger_retrain(model_id: str):
 
 
 @router.post("/models/{model_id}/promote")
-def promote_challenger(model_id: str):
+def promote_challenger(model_id: str, request: Request):
     """Promote the current challenger to champion (human validation)."""
     if model_id != "credit-risk":
         raise HTTPException(status_code=404, detail="Modelo no encontrado")
+    require_infer(request, _perm_model(model_id))
 
     from google.cloud import aiplatform
 

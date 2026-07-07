@@ -1,5 +1,6 @@
 import { Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from 'recharts';
 import type { MetricPoint } from '../../types/model';
+import { useChartTheme } from './chartTheme';
 
 interface SparklineProps {
   data: MetricPoint[];
@@ -11,10 +12,11 @@ interface SparklineProps {
 }
 
 export function Sparkline({ data, color = '#2eb5e8', height = 48, label }: SparklineProps) {
+  const chart = useChartTheme();
   return (
     <div>
       {label && (
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
           {label}
         </p>
       )}
@@ -23,13 +25,7 @@ export function Sparkline({ data, color = '#2eb5e8', height = 48, label }: Spark
           <YAxis hide domain={['dataMin - 2', 'dataMax + 2']} />
           <Tooltip
             cursor={{ stroke: color, strokeWidth: 1, strokeDasharray: '3 3' }}
-            contentStyle={{
-              borderRadius: 8,
-              border: '1px solid #e2e8f0',
-              padding: '4px 8px',
-              fontSize: 11,
-              boxShadow: '0 4px 12px -2px rgb(0 0 0 / 0.08)',
-            }}
+            contentStyle={{ ...chart.tooltip, padding: '4px 8px', fontSize: 11 }}
             labelStyle={{ display: 'none' }}
             formatter={(value: number) => [value.toFixed(1), label ?? 'Valor']}
           />

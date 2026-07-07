@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .auth import verify_firebase_token
 from .config import settings
-from .routers import events, inferences, models, projects, uploads
+from .routers import admin, events, inferences, me, models, projects, uploads
 
 app = FastAPI(title="TFM IA Data API", version="0.2.0")
 
@@ -35,4 +35,8 @@ app.include_router(uploads.router, prefix="/uploads", tags=["uploads"], dependen
 app.include_router(inferences.router, prefix="/inferences", tags=["inferences"], dependencies=_auth)
 app.include_router(models.router, tags=["models"], dependencies=_auth)
 app.include_router(projects.router, tags=["projects"], dependencies=_auth)
+app.include_router(me.router, prefix="/me", tags=["me"], dependencies=_auth)
+# The admin router self-enforces admin access per endpoint (require_admin), and
+# exposes the self-guarding /admin/bootstrap without auth for first-run seeding.
+app.include_router(admin.router, prefix="/admin", tags=["admin"])
 app.include_router(events.router, tags=["events"])

@@ -30,6 +30,11 @@ module "api_service" {
     BQ_PREDICTIONS_TABLE     = local.predictions_table
     FIREBASE_PROJECT_ID      = var.project_id
     TRAINING_SERVICE_ACCOUNT = local.training_sa_email
+    # User management (admin panel): permission store + Firebase invite email.
+    ENV                   = var.environment
+    BQ_APP_DATASET        = local.app_dataset
+    FIREBASE_API_KEY      = data.google_firebase_web_app_config.panel.api_key
+    ADMIN_BOOTSTRAP_EMAIL = var.admin_bootstrap_email
   }
 }
 
@@ -98,4 +103,22 @@ resource "google_bigquery_dataset_iam_member" "training_monitoring_writer" {
   dataset_id = "ml_monitoring"
   role       = "roles/bigquery.dataEditor"
   member     = "serviceAccount:${local.training_sa_email}"
+}
+
+# ---- Admin panel: user management + per-model permissions ----
+
+# The API reads and writes users/permissions across the whole app_data dataset.
+resource "google_bigquery_dataset_iam_member" "api_app_editor" {
+  project    = var.project_id
+  dataset_id = local.app_dataset
+  role       = "roles/bigquery.dataEditor"
+  member     = "serviceAccount:${local.api_sa_email}"
+}
+
+# Let the API create Firebase identities for new users (Admin SDK). Sending the
+# invite email uses the Web API key (env), not IAM.
+resource "google_project_iam_member" "api_firebaseauth_admin" {
+  project = var.project_id
+  role    = "roles/firebaseauth.admin"
+  member  = "serviceAccount:${local.api_sa_email}"
 }

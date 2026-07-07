@@ -68,8 +68,8 @@ export function ModelCard({
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="truncate text-base font-semibold text-slate-900">{model.name}</h3>
-              <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
+              <h3 className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{model.name}</h3>
+              <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
                 <ModeIcon size={13} />
                 <span className="capitalize">{model.mode}</span>
               </div>
@@ -80,7 +80,7 @@ export function ModelCard({
           {/* Aviso: se han subido nuevos datos a inferir hoy */}
           {hasNewData && (
             <div className="mt-3">
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">
                 <Sparkles size={12} />
                 Nuevos datos hoy
               </span>
@@ -92,14 +92,14 @@ export function ModelCard({
             <Sparkline data={model.trend} label="F1 Score" />
           </div>
 
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-400">
+          <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
             <Clock size={13} />
             <span>Actualizado: {model.lastUpdated}</span>
           </div>
         </button>
 
         {/* Barra de acciones */}
-        <div className="flex items-center justify-between gap-1 border-t border-slate-100 px-3 py-2">
+        <div className="flex items-center justify-between gap-1 border-t border-slate-100 px-3 py-2 dark:border-slate-800">
           {selectable ? (
             <label
               title={
@@ -109,8 +109,8 @@ export function ModelCard({
               }
               className={`flex select-none items-center gap-1.5 text-xs font-medium ${
                 selectDisabled
-                  ? 'cursor-not-allowed text-slate-300'
-                  : 'cursor-pointer text-slate-500 hover:text-brand-600'
+                  ? 'cursor-not-allowed text-slate-300 dark:text-slate-600'
+                  : 'cursor-pointer text-slate-500 hover:text-brand-600 dark:text-slate-400 dark:hover:text-brand-400'
               }`}
             >
               <input
@@ -118,7 +118,7 @@ export function ModelCard({
                 checked={selected}
                 disabled={selectDisabled}
                 onChange={() => onToggleSelect?.()}
-                className="h-4 w-4 rounded border-slate-300 text-brand-500 focus:ring-brand-400 disabled:opacity-50"
+                className="h-4 w-4 rounded border-slate-300 text-brand-500 focus:ring-brand-400 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800"
               />
               Comparar
             </label>
@@ -161,7 +161,7 @@ function ActionButton({
       title={label}
       aria-label={label}
       onClick={onClick}
-      className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-brand-600"
+      className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-brand-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-brand-400"
     >
       {children}
     </button>

@@ -12,4 +12,7 @@ locals {
   inbound_dataset   = "inbound_data"
   inbound_table     = "inbound"
   predictions_table = "predictions"
+
+  # App users + per-model permissions (admin panel), owned by 01_data.
+  app_dataset = "app_data"
 }

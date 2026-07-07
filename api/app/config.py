@@ -61,6 +61,19 @@ class Settings:
     # Firebase project id (audience for ID-token verification).
     firebase_project_id: str = os.getenv("FIREBASE_PROJECT_ID", "")
 
+    # ---- User management & authorization (admin panel) ----
+    # BigQuery dataset/tables holding app users and their per-model permissions.
+    app_dataset: str = os.getenv("BQ_APP_DATASET", "app_data")
+    app_users_table: str = os.getenv("BQ_APP_USERS_TABLE", "app_users")
+    user_permissions_table: str = os.getenv(
+        "BQ_USER_PERMISSIONS_TABLE", "user_model_permissions"
+    )
+    # Firebase Web API key, used to trigger the native password-reset email that
+    # invites a new user to set their password (Identity Toolkit sendOobCode).
+    firebase_api_key: str = os.getenv("FIREBASE_API_KEY", "")
+    # Email seeded as the first administrator on deploy (dev bootstrap).
+    admin_bootstrap_email: str = os.getenv("ADMIN_BOOTSTRAP_EMAIL", "")
+
     # Dedicated SA the training pipeline runs as (empty => Vertex/compute default).
     training_service_account: str = os.getenv("TRAINING_SERVICE_ACCOUNT", "")
 

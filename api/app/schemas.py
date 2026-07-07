@@ -106,3 +106,54 @@ class InferenceDetailResponse(BaseModel):
     distribution: Distribution
     inference: InferenceResultStub
     drift: DriftStub
+
+
+# ---- User management & per-model permissions (admin panel) ----
+
+
+class ModelPermission(BaseModel):
+    """A user's access to one model: view its inferences and/or run new ones."""
+
+    model_config = ConfigDict(protected_namespaces=())
+
+    model_id: str = Field(..., description="Model id: credit, telco or paysim")
+    can_view: bool = Field(False, description="May see the model and its inferences")
+    can_infer: bool = Field(False, description="May upload new data to infer")
+
+
+class CreateUserRequest(BaseModel):
+    full_name: str = Field(..., min_length=1, description="User's full name")
+    email: str = Field(..., description="User's email (identity + permission key)")
+    is_admin: bool = Field(False, description="Grant administrator role")
+    permissions: list[ModelPermission] = Field(default_factory=list)
+
+
+class UpdatePermissionsRequest(BaseModel):
+    permissions: list[ModelPermission] = Field(default_factory=list)
+
+
+class UpdateUserRequest(BaseModel):
+    is_admin: bool = Field(..., description="New administrator flag")
+
+
+class AppUser(BaseModel):
+    """A managed user with their per-model permissions, for the admin list."""
+
+    email: str
+    full_name: str
+    is_admin: bool
+    status: str = Field(..., description="'invited' or 'active'")
+    created_at: str = Field("", description="ISO-8601 creation timestamp")
+    permissions: list[ModelPermission] = Field(default_factory=list)
+
+
+class AppUserListResponse(BaseModel):
+    items: list[AppUser] = Field(default_factory=list)
+
+
+class MyPermissions(BaseModel):
+    """The caller's own access, used by the frontend to gate the UI."""
+
+    email: str
+    is_admin: bool
+    models: list[ModelPermission] = Field(default_factory=list)

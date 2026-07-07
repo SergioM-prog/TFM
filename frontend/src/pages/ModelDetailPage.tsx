@@ -25,7 +25,7 @@ function psiLevel(psi: number | null): DriftLevel {
 /** Chip de leyenda con punto de color, para los encabezados de las gráficas. */
 function LegendDot({ color, label }: { color: string; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
       <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
       {label}
     </span>
@@ -131,7 +131,7 @@ export function ModelDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-24 text-slate-400">
+      <div className="flex items-center justify-center gap-2 py-24 text-slate-400 dark:text-slate-500">
         <Loader2 className="animate-spin" size={20} />
         Cargando modelo…
       </div>
@@ -141,10 +141,10 @@ export function ModelDetailPage() {
   if (!model) {
     return (
       <div className="py-24 text-center">
-        <p className="text-slate-500">No se ha encontrado el modelo.</p>
+        <p className="text-slate-500 dark:text-slate-400">No se ha encontrado el modelo.</p>
         <button
           onClick={() => navigate('/')}
-          className="mt-3 text-sm font-medium text-brand-600 hover:underline"
+          className="mt-3 text-sm font-medium text-brand-600 hover:underline dark:text-brand-400"
         >
           Volver al Dashboard
         </button>
@@ -173,10 +173,10 @@ export function ModelDetailPage() {
   return (
     <div>
       {/* Zona fija: volver + cabecera + filtro temporal (no se mueven al hacer scroll) */}
-      <div className="sticky top-0 z-20 -mx-6 mb-8 border-b border-slate-200 bg-slate-50 px-6 pb-4 pt-6 lg:-mx-10 lg:px-10">
+      <div className="sticky top-0 z-20 -mx-6 mb-8 border-b border-slate-200 bg-slate-50 px-6 pb-4 pt-6 dark:border-slate-800 dark:bg-slate-950 lg:-mx-10 lg:px-10">
         <button
           onClick={() => navigate('/')}
-          className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-800"
+          className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
         >
           <ArrowLeft size={16} />
           Volver al Dashboard
@@ -184,20 +184,20 @@ export function ModelDetailPage() {
 
         <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{model.name}</h1>
-          <div className="mt-1.5 flex items-center gap-2 text-sm text-slate-500">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{model.name}</h1>
+          <div className="mt-1.5 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
             <span>
-              Modelo activo: <span className="font-semibold text-slate-700">{metrics.activeVersion}</span>
+              Modelo activo: <span className="font-semibold text-slate-700 dark:text-slate-200">{metrics.activeVersion}</span>
             </span>
             <StatusBadge status={model.status} />
           </div>
-          <p className="mt-1 text-sm text-slate-400">Actualizado: {model.lastUpdated}</p>
+          <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">Actualizado: {model.lastUpdated}</p>
         </div>
 
         {/* Selector temporal rápido (nivel local) */}
         <div className="flex items-center gap-2">
           <Calendar size={16} className="shrink-0 text-slate-400" />
-          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
             {timeOptions.map((opt) => {
               const active = timeRange === opt.value;
               return (
@@ -207,7 +207,7 @@ export function ModelDetailPage() {
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? 'bg-brand-500 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'
                   }`}
                 >
                   {opt.label}
@@ -224,7 +224,7 @@ export function ModelDetailPage() {
         <button
           onClick={onPromote}
           disabled={promoting}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
           <ArrowUpCircle size={16} className={promoting ? 'animate-pulse' : ''} />
           {promoting ? 'Promoviendo…' : 'Promover challenger'}
@@ -262,10 +262,10 @@ export function ModelDetailPage() {
                       >
                         {s.label}
                       </span>
-                      <span className="text-sm font-semibold text-slate-900">{alert.anomaly}</span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{alert.anomaly}</span>
                     </div>
                     <p className={`mt-1 text-sm ${s.text}`}>{alert.message ?? alert.anomaly}</p>
-                    <p className="mt-1 text-xs text-slate-400">{formatDateTime(alert.timestamp)}</p>
+                    <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{formatDateTime(alert.timestamp)}</p>
                   </div>
                 </div>
                 <button
@@ -283,8 +283,8 @@ export function ModelDetailPage() {
 
       {/* Rendimiento actual del modelo */}
       <section className="mb-10">
-        <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Rendimiento actual del modelo
+        <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+Rendimiento actual del modelo
         </h2>
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <MetricStatCard metric={performance.f1} />
@@ -296,16 +296,16 @@ export function ModelDetailPage() {
 
       {/* Evolución temporal */}
       <section className="mb-10">
-        <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Evolución temporal
+        <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+Evolución temporal
         </h2>
         <Card className="p-6">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 F1 Score — últimas {metrics.f1Evolution.length} semanas
               </h3>
-              <p className="text-sm text-slate-500">Por versión de modelo desplegado</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">Por versión de modelo desplegado</p>
             </div>
             <div className="flex items-center gap-4">
               <LegendDot color="#2eb5e8" label="F1 producción" />
@@ -321,11 +321,11 @@ export function ModelDetailPage() {
         <Card className="p-6">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">Data drift — top features</h3>
-              <p className="text-sm text-slate-500">PSI score por variable</p>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Data drift — top features</h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">PSI score por variable</p>
             </div>
             {alertCount > 0 && (
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
                 {alertCount} {alertCount === 1 ? 'feature' : 'features'} en alerta
               </span>
             )}
@@ -336,8 +336,8 @@ export function ModelDetailPage() {
         <Card className="p-6">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">Distribución de predicciones</h3>
-              <p className="text-sm text-slate-500">Producción vs. entrenamiento</p>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Distribución de predicciones</h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">Producción vs. entrenamiento</p>
             </div>
             <div className="flex items-center gap-4">
               <LegendDot color="#2eb5e8" label="Producción" />
@@ -350,26 +350,26 @@ export function ModelDetailPage() {
 
       {/* Historial de versiones */}
       <section>
-        <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Historial de versiones
+        <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+Historial de versiones
         </h2>
-        <Card className="divide-y divide-slate-100">
+        <Card className="divide-y divide-slate-100 dark:divide-slate-800">
           {metrics.versionHistory.map((v) => (
             <div
               key={v.version}
               className="grid grid-cols-3 items-center gap-3 px-6 py-4 text-sm"
             >
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-900">{v.version}</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">{v.version}</span>
                 {v.active && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                     activo
                   </span>
                 )}
               </div>
-              <span className="text-center text-slate-500">{v.date}</span>
-              <span className="text-right font-medium text-slate-700">F1: {v.f1.toFixed(3)}</span>
+              <span className="text-center text-slate-500 dark:text-slate-400">{v.date}</span>
+              <span className="text-right font-medium text-slate-700 dark:text-slate-200">F1: {v.f1.toFixed(3)}</span>
             </div>
           ))}
         </Card>

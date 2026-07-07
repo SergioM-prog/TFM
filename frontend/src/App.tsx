@@ -15,6 +15,7 @@ import { AlertsPage } from './pages/AlertsPage';
 import { ExperimentsPage } from './pages/ExperimentsPage';
 import { MonitoringPage } from './pages/MonitoringPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { AdminPage } from './pages/AdminPage';
 
 export default function App() {
   return (
@@ -49,6 +50,8 @@ export default function App() {
           <Route path="inferencias" element={<InferencesPage />} />
           <Route path="inferencias/:batchId" element={<InferenceDetailPage />} />
           <Route path="alertas" element={<AlertsPage />} />
+          {/* Panel de administración: la propia página exige rol admin. */}
+          <Route path="administracion" element={<AdminPage />} />
           <Route path="ajustes" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

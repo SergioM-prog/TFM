@@ -67,12 +67,12 @@ export function DashboardPage() {
   return (
     <div>
       {/* Zona fija: cabecera + filtros (permanecen al hacer scroll) */}
-      <div className="sticky top-0 z-20 -mx-6 mb-6 border-b border-slate-200 bg-slate-50 px-6 pb-4 pt-6 lg:-mx-10 lg:px-10">
+      <div className="sticky top-0 z-20 -mx-6 mb-6 border-b border-slate-200 bg-slate-50 px-6 pb-4 pt-6 dark:border-slate-800 dark:bg-slate-950 lg:-mx-10 lg:px-10">
       {/* Cabecera */}
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Dashboard</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Monitoriza el estado y el rendimiento de tus modelos en producción.
           </p>
         </div>
@@ -84,7 +84,7 @@ export function DashboardPage() {
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
               canCompare
                 ? 'bg-brand-500 text-white shadow-sm hover:bg-brand-600'
-                : 'cursor-not-allowed bg-slate-200 text-slate-400'
+                : 'cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
             }`}
           >
             <GitCompare size={18} />
@@ -101,7 +101,7 @@ export function DashboardPage() {
       </header>
 
       {/* Barra de filtros (nivel global) */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-xs">
           <Search
             size={16}
@@ -112,7 +112,7 @@ export function DashboardPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar modelo por nombre…"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:ring-brand-500/30"
           />
         </div>
 
@@ -128,7 +128,7 @@ export function DashboardPage() {
                   className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? 'bg-brand-500 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                   }`}
                 >
                   {opt.label}
@@ -141,12 +141,12 @@ export function DashboardPage() {
 
       {/* Barra de selección */}
       {selectedIds.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
           <span>
             {selectedIds.length} de {MAX_COMPARE} modelos seleccionados para comparar
           </span>
           {limitReached && (
-            <span className="text-amber-600">· límite alcanzado</span>
+            <span className="text-amber-600 dark:text-amber-400">· límite alcanzado</span>
           )}
           <button
             onClick={() => setSelectedIds([])}
@@ -159,7 +159,7 @@ export function DashboardPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-24 text-slate-400">
+        <div className="flex items-center justify-center gap-2 py-24 text-slate-400 dark:text-slate-500">
           <Loader2 className="animate-spin" size={20} />
           Cargando modelos…
         </div>
@@ -169,14 +169,14 @@ export function DashboardPage() {
           <button onClick={() => navigate('/add-model')} className="block w-full text-left">
             <Card
               interactive
-              className="flex items-center gap-4 border-dashed bg-slate-50/60 p-5"
+              className="flex items-center gap-4 border-dashed bg-slate-50/60 p-5 dark:bg-slate-900/40"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-500">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-500 dark:bg-brand-500/15 dark:text-brand-300">
                 <Plus size={24} />
               </span>
               <div>
-                <p className="text-sm font-semibold text-slate-700">Añadir Nuevo Modelo</p>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Añadir Nuevo Modelo</p>
+                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
                   Entrena en la nube o sube un modelo preentrenado
                 </p>
               </div>
@@ -185,7 +185,7 @@ export function DashboardPage() {
 
           {/* Sin resultados tras el filtro */}
           {groups.length === 0 && (
-            <p className="py-16 text-center text-sm text-slate-400">
+            <p className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
               Ningún modelo coincide con los filtros aplicados.
             </p>
           )}
@@ -196,13 +196,13 @@ export function DashboardPage() {
             const label = rest.join(' ');
             return (
               <section key={group.category} className="mt-12">
-                <div className="mb-5 flex items-center gap-3 border-b-2 border-slate-700 pb-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-xl shadow-card">
+                <div className="mb-5 flex items-center gap-3 border-b-2 border-slate-200 pb-3 dark:border-slate-800">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-xl shadow-card dark:border-slate-800 dark:bg-slate-900">
                     {emoji}
                   </span>
                   <div>
-                    <h2 className="text-xl font-bold tracking-tight text-slate-100">{label}</h2>
-                    <p className="text-xs font-medium text-slate-400">
+                    <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{label}</h2>
+                    <p className="text-xs font-medium text-slate-400 dark:text-slate-500">
                       {group.items.length} {group.items.length === 1 ? 'modelo' : 'modelos'}
                     </p>
                   </div>

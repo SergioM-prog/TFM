@@ -50,23 +50,23 @@ export function InferenceDetailPage() {
     <div>
       <Link
         to="/inferencias"
-        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-brand-600"
+        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-brand-600 dark:text-slate-400 dark:hover:text-brand-400"
       >
         <ArrowLeft size={16} />
         Volver al histórico
       </Link>
 
       {loading ? (
-        <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-slate-50" />
+        <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50" />
       ) : error ? (
         <Card className="p-8 text-center">
-          <p className="text-sm text-red-600">No se pudo cargar el detalle.</p>
-          <p className="mt-1 text-xs text-slate-400">{error}</p>
+          <p className="text-sm text-red-600 dark:text-red-400">No se pudo cargar el detalle.</p>
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{error}</p>
         </Card>
       ) : notFound || !detail ? (
         <Card className="p-8 text-center">
-          <p className="text-sm font-medium text-slate-700">Inferencia no encontrada</p>
-          <p className="mt-1 text-xs text-slate-400">El lote {batchId} no existe o fue eliminado.</p>
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Inferencia no encontrada</p>
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">El lote {batchId} no existe o fue eliminado.</p>
         </Card>
       ) : (
         <DetailBody detail={detail} />
@@ -81,9 +81,9 @@ function DetailBody({ detail }: { detail: InferenceDetail }) {
   return (
     <>
       <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-50">{detail.fileName}</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          <span className="font-medium text-slate-200">{modelLabel(detail.modelId)}</span>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{detail.fileName}</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <span className="font-medium text-slate-700 dark:text-slate-200">{modelLabel(detail.modelId)}</span>
           {' · '}
           {formatDateTime(detail.uploadedAt)}
         </p>
@@ -112,7 +112,7 @@ function DetailBody({ detail }: { detail: InferenceDetail }) {
         <Card className="mb-6 p-5">
           <div className="mb-4 flex items-center gap-2">
             <BarChart3 size={18} className="text-brand-500" />
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               Distribución · {detail.distribution.column}
             </h2>
           </div>
@@ -122,16 +122,16 @@ function DetailBody({ detail }: { detail: InferenceDetail }) {
 
       {/* Calidad por columna */}
       <Card className="mb-6 overflow-hidden">
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="text-base font-semibold text-slate-900">Calidad de los datos</h2>
-          <p className="mt-0.5 text-xs text-slate-400">
+        <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Calidad de los datos</h2>
+          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
             Resumen por columna del lote inferido (nulos, valores distintos y estadísticas).
           </p>
         </div>
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-400 dark:border-slate-800 dark:text-slate-500">
                 <th className="px-5 py-3 font-semibold">Columna</th>
                 <th className="px-5 py-3 font-semibold">Tipo</th>
                 <th className="px-5 py-3 font-semibold">Nulos</th>
@@ -139,28 +139,28 @@ function DetailBody({ detail }: { detail: InferenceDetail }) {
                 <th className="px-5 py-3 font-semibold">Resumen</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {detail.columnQuality.map((col) => (
-                <tr key={col.name} className="hover:bg-slate-50/60">
-                  <td className="px-5 py-3 font-medium text-slate-800">{col.name}</td>
+                <tr key={col.name} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                  <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-200">{col.name}</td>
                   <td className="px-5 py-3">
                     <span
                       className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
                         col.type === 'numeric'
-                          ? 'bg-brand-50 text-brand-700'
-                          : 'bg-violet-50 text-violet-700'
+                          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                          : 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300'
                       }`}
                     >
                       {col.type === 'numeric' ? 'numérica' : 'categórica'}
                     </span>
                   </td>
                   <td className="px-5 py-3">
-                    <span className={col.nulls > 0 ? 'text-amber-600' : 'text-slate-500'}>
+                    <span className={col.nulls > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}>
                       {col.nulls} ({col.nullPct}%)
                     </span>
                   </td>
-                  <td className="px-5 py-3 text-slate-500">{col.distinct}</td>
-                  <td className="px-5 py-3 text-slate-500">{summaryOf(col)}</td>
+                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{col.distinct}</td>
+                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{summaryOf(col)}</td>
                 </tr>
               ))}
             </tbody>
@@ -218,21 +218,21 @@ function StubCard({
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-slate-400">{icon}</span>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
         </div>
-        <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+        <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
           Próximamente
         </span>
       </div>
       <dl className="space-y-2">
         {rows.map(([label, value]) => (
           <div key={label} className="flex items-center justify-between text-sm">
-            <dt className="text-slate-500">{label}</dt>
-            <dd className="font-semibold text-slate-400">{value}</dd>
+            <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+            <dd className="font-semibold text-slate-400 dark:text-slate-500">{value}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-4 text-xs text-slate-400">
+      <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">
         Se conectará con Vertex AI: aquí verás el resultado de la inferencia y el análisis de drift.
       </p>
     </Card>

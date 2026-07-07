@@ -5,6 +5,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../context/ToastContext';
 import { useUploads } from '../../context/UploadsContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { inferenceModelForCard } from '../uploads/inferenceModels';
 import type { Model } from '../../types/model';
 
@@ -29,11 +30,14 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
   const [submitted, setSubmitted] = useState(false);
   const { showToast } = useToast();
   const { startUpload } = useUploads();
+  const { canInfer } = usePermissions();
   const navigate = useNavigate();
 
   // Id del pipeline de ETL detrás de la tarjeta (p. ej. credit-risk → credit).
   // Si la tarjeta no mapea a un pipeline real, no se puede subir a inferencia.
   const inferenceModelId = inferenceModelForCard(model.id);
+  // Además del pipeline, el usuario necesita permiso para iterar este modelo.
+  const allowed = inferenceModelId ? canInfer(inferenceModelId) : false;
 
   function reset() {
     setFile(null);
@@ -46,7 +50,7 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
   }
 
   function handleUpload() {
-    if (!file || !inferenceModelId) return;
+    if (!file || !inferenceModelId || !allowed) return;
     // Fire-and-forget: la subida sigue en segundo plano aunque se cierre el modal.
     startUpload(inferenceModelId, file);
     setSubmitted(true);
@@ -80,7 +84,7 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
             <Button variant="secondary" onClick={handleClose}>
               Cancelar
             </Button>
-            <Button onClick={handleUpload} disabled={!file || !inferenceModelId}>
+            <Button onClick={handleUpload} disabled={!file || !inferenceModelId || !allowed}>
               Enviar a inferencia
             </Button>
           </>
@@ -89,21 +93,30 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
     >
       {!inferenceModelId ? (
         /* La tarjeta no tiene pipeline de ETL detrás (catálogo simulado). */
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
           <AlertCircle className="mt-0.5 shrink-0 text-amber-500" size={18} />
-          <p className="text-sm text-amber-800">
+          <p className="text-sm text-amber-800 dark:text-amber-200">
             Este modelo no tiene un pipeline de ETL asociado, así que aún no admite subir datos para
             inferencia.
+          </p>
+        </div>
+      ) : !allowed ? (
+        /* El usuario no tiene permiso para iterar nuevos datos en este modelo. */
+        <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
+          <AlertCircle className="mt-0.5 shrink-0 text-slate-400" size={18} />
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            No tienes permiso para iterar nuevos datos en este modelo. Pide a un administrador que te
+            conceda el permiso.
           </p>
         </div>
       ) : submitted ? (
         /* Confirmación: la subida y el scoring ocurren en segundo plano. */
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-emerald-700">
+          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 size={18} />
             <span className="text-sm font-semibold">CSV recibido</span>
           </div>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             El fichero se está subiendo y procesando en segundo plano —puedes seguir el progreso en la
             bandeja de abajo a la derecha—. Cuando el ETL lo cargue en BigQuery (~1&nbsp;min), el lote
             aparecerá en el <span className="font-medium">Histórico de Inferencias</span> con sus
@@ -123,21 +136,21 @@ export function AddDataModal({ model, open, onClose }: AddDataModalProps) {
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-6 py-10 text-center transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+            className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-6 py-10 text-center transition-colors hover:border-brand-300 hover:bg-brand-50/40 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-brand-500/50 dark:hover:bg-brand-500/10"
           >
             {file ? (
               <>
                 <FileSpreadsheet className="text-brand-500" size={32} />
-                <p className="text-sm font-medium text-slate-700">{file.name}</p>
-                <p className="text-xs text-slate-400">Haz clic para cambiar el archivo</p>
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{file.name}</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">Haz clic para cambiar el archivo</p>
               </>
             ) : (
               <>
                 <UploadCloud className="text-slate-400" size={32} />
-                <p className="text-sm font-medium text-slate-600">
+                <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
                   Haz clic para seleccionar un archivo CSV
                 </p>
-                <p className="text-xs text-slate-400">Separador «;» · Formato df_completo_cr.csv</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">Separador «;» · Formato df_completo_cr.csv</p>
               </>
             )}
           </button>
