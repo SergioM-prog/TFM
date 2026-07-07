@@ -17,7 +17,7 @@ const fmtDate = (iso: string) =>
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900/60">
+    <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/60">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
         {action}
@@ -46,7 +46,7 @@ function PsiBar({ score }: { score: number | null }) {
       <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
         <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
       </div>
-      <span className="font-mono text-xs text-slate-600 dark:text-slate-300">{score.toFixed(3)}</span>
+      <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{score.toFixed(3)}</span>
     </div>
   );
 }
@@ -84,7 +84,7 @@ export function MonitoringPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Monitorización</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Monitorización</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Data drift (PSI, Evidently) y concept drift (rendimiento en producción) del proyecto
           </p>
@@ -96,7 +96,7 @@ export function MonitoringPage() {
         <Panel
           title="Data Drift — evolución"
           action={dd?.latest_run && (
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-slate-500">
               último run: {fmtDate(dd.latest_run.evaluated_at)}
             </span>
           )}
@@ -119,7 +119,7 @@ export function MonitoringPage() {
 
         <Panel
           title="Concept Drift — rendimiento del champion"
-          action={<span className="text-xs text-slate-500 dark:text-slate-400">ml_monitoring.model_performance</span>}
+          action={<span className="text-xs text-slate-500">ml_monitoring.model_performance</span>}
         >
           {loading ? <Empty note="Cargando…" /> : !perfSeries.length ? (
             <Empty note="Sin evaluaciones de rendimiento en producción para este proyecto." />
@@ -145,8 +145,8 @@ export function MonitoringPage() {
         action={dd?.latest_run && (
           <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${
             dd.latest_run.share_drifted >= dd.threshold
-              ? 'bg-red-50 text-red-700 ring-red-500/20 dark:bg-red-500/15 dark:text-red-300 dark:ring-red-500/30'
-              : 'bg-emerald-50 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30'
+              ? 'bg-red-100 text-red-700 ring-red-500/30 dark:bg-red-500/15 dark:text-red-300'
+              : 'bg-emerald-100 text-emerald-700 ring-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
           }`}>
             <Activity size={12} />
             {dd.latest_run.n_drifted}/{dd.latest_run.n_features} features ({Math.round(dd.latest_run.share_drifted * 100)}%)
@@ -159,7 +159,7 @@ export function MonitoringPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500 dark:border-slate-800">
                   <th className="py-2 pr-4">Feature</th>
                   <th className="py-2 pr-4">Tipo</th>
                   <th className="py-2 pr-4">PSI</th>
@@ -167,10 +167,10 @@ export function MonitoringPage() {
                   <th className="py-2">Drift</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
                 {dd.latest_features.map((f) => (
-                  <tr key={f.feature_name} className="text-slate-600 dark:text-slate-300">
-                    <td className="py-2.5 pr-4 font-mono text-xs text-slate-700 dark:text-slate-200">{f.feature_name}</td>
+                  <tr key={f.feature_name} className="text-slate-700 dark:text-slate-300">
+                    <td className="py-2.5 pr-4 font-mono text-xs text-slate-800 dark:text-slate-200">{f.feature_name}</td>
                     <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400">{f.feature_type}</td>
                     <td className="py-2.5 pr-4"><PsiBar score={f.drift_score} /></td>
                     <td className="py-2.5 pr-4 font-mono text-xs text-slate-500 dark:text-slate-400">
@@ -180,9 +180,9 @@ export function MonitoringPage() {
                     </td>
                     <td className="py-2.5">
                       {f.drift_detected ? (
-                        <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-red-500/20 dark:bg-red-500/15 dark:text-red-300 dark:ring-red-500/30">drift</span>
+                        <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-red-500/30 dark:bg-red-500/15 dark:text-red-300">drift</span>
                       ) : (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30">ok</span>
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">ok</span>
                       )}
                     </td>
                   </tr>

@@ -27,7 +27,7 @@ const fmtDate = (iso: string) =>
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900/60">
+    <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/60">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
         {action}
@@ -41,13 +41,13 @@ function Kpi({ icon, label, value, hint, hintCls, accent }: {
   icon: ReactNode; label: string; value: ReactNode; hint?: string; hintCls?: string; accent: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900/60">
+    <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
         <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${accent}`}>{icon}</span>
       </div>
-      <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{value}</p>
-      {hint && <p className={`mt-1 text-xs ${hintCls ?? 'text-slate-500 dark:text-slate-400'}`}>{hint}</p>}
+      <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">{value}</p>
+      {hint && <p className={`mt-1 text-xs ${hintCls ?? 'text-slate-500 dark:text-slate-500'}`}>{hint}</p>}
     </div>
   );
 }
@@ -98,12 +98,12 @@ export function OverviewPage() {
       {/* Cabecera */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Resumen del Sistema</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Resumen del Sistema</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Estado del proyecto seleccionado: modelos, drift y experimentos</p>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <ProjectSelect />
-          <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5 text-slate-500">
             <RefreshCw size={13} /> Última evaluación: {fmtAgo(lastEval)}
           </span>
         </div>
@@ -112,31 +112,31 @@ export function OverviewPage() {
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Kpi icon={<Boxes size={16} />} label="Modelo" value={selected.model_display_name}
-          hint={`tabla ${selected.bq_table}`} accent="bg-violet-500/15 text-violet-600 dark:text-violet-300" />
+          hint={`tabla ${selected.bq_table}`} accent="bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300" />
         <Kpi icon={<TrendingUp size={16} />} label="ROC-AUC (producción)"
           value={loading ? '…' : perf?.latest?.roc_auc?.toFixed(3) ?? '—'}
           hint={perf?.latest ? `versión ${perf.latest.model_version}` : 'sin evaluaciones'}
-          accent="bg-sky-500/15 text-sky-600 dark:text-sky-300" />
+          accent="bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300" />
         <Kpi icon={<BarChart3 size={16} />} label="Data Drift"
           value={loading ? '…' : drift?.latest ? `${Math.round(drift.latest.share_drifted * 100)}%` : '—'}
           hint={drift?.latest ? `${drift.latest.n_drifted}/${drift.latest.n_features} features (umbral ${Math.round((drift.threshold) * 100)}%)` : 'sin monitorización'}
           hintCls={drift?.alert ? 'text-red-500 dark:text-red-400' : undefined}
-          accent="bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300" />
+          accent="bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-300" />
         <Kpi icon={<Bell size={16} />} label="Estado"
           value={loading ? '…' : drift?.alert || perf?.latest?.alert_triggered ? 'Alerta' : 'Estable'}
           hint={drift?.alert ? 'drift sobre el umbral' : perf?.latest?.alert_triggered ? 'rendimiento degradado' : 'todo en orden'}
           hintCls={drift?.alert || perf?.latest?.alert_triggered ? 'text-red-500 dark:text-red-400' : undefined}
-          accent="bg-red-500/15 text-red-600 dark:text-red-300" />
+          accent="bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300" />
         <Kpi icon={<CalendarDays size={16} />} label="Inferencias" value={loading ? '…' : data?.inference.n_batches ?? 0}
           hint={data?.inference.n_rows ? `${data.inference.n_rows.toLocaleString()} filas · ${fmtAgo(data.inference.last_uploaded_at)}` : 'sin lotes subidos'}
-          accent="bg-amber-500/15 text-amber-600 dark:text-amber-300" />
+          accent="bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300" />
       </div>
 
       {/* Fila: rendimiento + drift */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel
           title="Rendimiento de Modelos en Producción"
-          action={<span className="text-xs text-slate-500 dark:text-slate-400">ROC-AUC / F1 · ml_monitoring.model_performance</span>}
+          action={<span className="text-xs text-slate-500">ROC-AUC / F1 · ml_monitoring.model_performance</span>}
         >
           {!perf?.available ? (
             <EmptyState note={loading ? 'Cargando…' : 'Aún sin evaluaciones de producción para este proyecto. Ejecuta el pipeline de monitorización para generar la serie.'} />
@@ -162,11 +162,11 @@ export function OverviewPage() {
                 ] as [string, number | null | undefined][]).map(([k, v]) => (
                   <div key={k} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-800 dark:bg-slate-900/40">
                     <p className="text-xs text-slate-500 dark:text-slate-400">{k}</p>
-                    <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">{v == null ? '—' : v.toFixed(3)}</p>
+                    <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">{v == null ? '—' : v.toFixed(3)}</p>
                   </div>
                 ))}
               </div>
-              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-3 text-xs text-slate-500">
                 {selected.model_display_name} · {perf.latest?.model_version} · {perf.latest?.n_samples?.toLocaleString()} muestras. La serie se acumula con cada ejecución de la monitorización.
               </p>
             </div>
@@ -175,7 +175,7 @@ export function OverviewPage() {
 
         <Panel
           title="Evolución del Data Drift"
-          action={<Link to="/monitorizacion" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 hover:text-violet-500 dark:text-violet-400 dark:hover:text-violet-300">Ver monitoreo detallado <ArrowRight size={13} /></Link>}
+          action={<Link to="/monitorizacion" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300">Ver monitoreo detallado <ArrowRight size={13} /></Link>}
         >
           {!drift?.available ? (
             <EmptyState note={loading ? 'Cargando…' : 'Sin ejecuciones de monitorización para este proyecto todavía.'} />
@@ -198,21 +198,21 @@ export function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel
           title="Últimos Experimentos"
-          action={<Link to="/experimentos" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 hover:text-violet-500 dark:text-violet-400 dark:hover:text-violet-300">Ver todos <ArrowRight size={13} /></Link>}
+          action={<Link to="/experimentos" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300">Ver todos <ArrowRight size={13} /></Link>}
         >
           {experiments.length === 0 ? (
             <EmptyState note={loading ? 'Cargando…' : 'Sin entrenamientos registrados aún para este proyecto.'} />
           ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
+            <ul className="divide-y divide-slate-200 dark:divide-slate-800/70">
               {experiments.map((e) => (
                 <li key={e.run_id} className="flex items-center gap-3 py-3">
                   <FlaskConical size={16} className="shrink-0 text-violet-500 dark:text-violet-400" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">
                       {e.feature_engineering ?? 'baseline'} · {e.hp_strategy ?? '—'}
-                      {e.model_version && <span className="ml-2 rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] text-violet-600 dark:text-violet-300">v{e.model_version}</span>}
+                      {e.model_version && <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-[11px] text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">v{e.model_version}</span>}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{fmtAgo(e.created_at)} · {e.n_train_rows?.toLocaleString() ?? '—'} filas</p>
+                    <p className="text-xs text-slate-500">{fmtAgo(e.created_at)} · {e.n_train_rows?.toLocaleString() ?? '—'} filas</p>
                   </div>
                   <span className="shrink-0 text-sm font-semibold text-slate-900 dark:text-slate-100">
                     {e.roc_auc != null ? `AUC ${e.roc_auc.toFixed(3)}` : '—'}
@@ -230,8 +230,8 @@ export function OverviewPage() {
                 <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Monitorización de drift completada</p>
-                    <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{fmtAgo(drift?.latest?.evaluated_at)}</span>
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Monitorización de drift completada</p>
+                    <span className="shrink-0 text-xs text-slate-500">{fmtAgo(drift?.latest?.evaluated_at)}</span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {selected.model_display_name}: {drift?.latest?.n_drifted}/{drift?.latest?.n_features} features con drift (PSI)
@@ -243,11 +243,11 @@ export function OverviewPage() {
                   <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-500 dark:text-amber-400" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Data drift por encima del umbral</p>
-                      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{fmtAgo(drift?.latest?.evaluated_at)}</span>
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Data drift por encima del umbral</p>
+                      <span className="shrink-0 text-xs text-slate-500">{fmtAgo(drift?.latest?.evaluated_at)}</span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Revisa las <Link to="/alertas" className="text-violet-600 hover:text-violet-500 dark:text-violet-400 dark:hover:text-violet-300">alertas</Link> y considera reentrenar.
+                      Revisa las <Link to="/alertas" className="text-violet-600 hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300">alertas</Link> y considera reentrenar.
                     </p>
                   </div>
                 </li>
@@ -257,8 +257,8 @@ export function OverviewPage() {
                   <FlaskConical size={18} className="mt-0.5 shrink-0 text-sky-500 dark:text-sky-400" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Entrenamiento completado</p>
-                      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{fmtAgo(experiments[0].created_at)}</span>
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Entrenamiento completado</p>
+                      <span className="shrink-0 text-xs text-slate-500">{fmtAgo(experiments[0].created_at)}</span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {experiments[0].feature_engineering} · AUC {experiments[0].roc_auc?.toFixed(3) ?? '—'}
