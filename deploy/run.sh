@@ -212,12 +212,16 @@ for THEME in credit paysim telco; do
 done
 echo "ETL jobs finished; model-ready tables are populated."
 
-# PHASE 8 — Training is intentionally NOT run at deploy time. Provision the
-# infra/data only; launch training afterwards from the panel (Alertas ->
-# "Reentrenar proyecto") or with `python -m mlops.scripts.run_experiments
-# --dataset all`. Until a champion is registered, the panel shows empty states.
+# PHASE 8 — Publish pipeline templates to GCS for ALL datasets (no training).
+# Compiles training + monitoring once and uploads them per-dataset so the panel
+# (Alertas -> "Reentrenar proyecto") and the monitoring pipeline find their YAML.
+# Training itself is launched afterwards from the panel or with
+# `python -m mlops.scripts.run_experiments --dataset all`; until a champion is
+# registered the panel shows empty states.
 echo ""
-echo ">>> PHASE 8: Skipping training (run it from the panel or run_experiments)."
+echo ">>> PHASE 8: Publishing pipeline templates (training + monitoring) for all datasets..."
+python3 -m mlops.scripts.publish_templates --project "$PROJECT_ID" --env "$ENV"
+echo "Pipeline templates published; retrain is available from the panel for every project."
 
 echo ""
 echo "========================================"
