@@ -266,6 +266,71 @@ def project_alerts(project_id: str):
 
 
 # ---------------------------------------------------------------------------
+# Dataset model-ready (esquema + calidad) desde BigQuery
+# ---------------------------------------------------------------------------
+
+@router.get("/projects/{project_id}/dataset")
+def project_dataset(project_id: str):
+    """Metadatos de la tabla model-ready del proyecto: filas, columnas, tamaño,
+    última carga del ETL, esquema (tipo/nullable) y % de nulos por columna."""
+    cfg = _cfg(project_id)
+    proj, ds, tbl = settings.project_id, cfg.bq_dataset, cfg.bq_table
+
+    # Esquema (barato): INFORMATION_SCHEMA.COLUMNS.
+    cols = _query(
+        f"SELECT column_name, data_type, is_nullable "
+        f"FROM `{proj}.{ds}.INFORMATION_SCHEMA.COLUMNS` "
+        f"WHERE table_name = @tbl ORDER BY ordinal_position",
+        tbl=tbl,
+    )
+    if not cols:
+        raise HTTPException(status_code=404,
+                            detail=f"Tabla {ds}.{tbl} no encontrada (¿ETL sin ejecutar?)")
+
+    # Metadatos de tabla (barato): __TABLES__.
+    meta = _query(
+        f"SELECT row_count, size_bytes, "
+        f"TIMESTAMP_MILLIS(last_modified_time) AS last_modified "
+        f"FROM `{proj}.{ds}.__TABLES__` WHERE table_id = @tbl",
+        tbl=tbl,
+    )
+    m = meta[0] if meta else {}
+    total = m.get("row_count") or 0
+
+    # Nulos por columna: un único escaneo de la tabla (COUNTIF por columna).
+    countifs = ", ".join(f"COUNTIF(`{c['column_name']}` IS NULL) AS `{c['column_name']}`"
+                         for c in cols)
+    nulls = (_query(f"SELECT {countifs} FROM `{proj}.{ds}.{tbl}`") or [{}])[0]
+
+    cat = set(cfg.cat_cols)
+    columns = []
+    for c in cols:
+        name = c["column_name"]
+        nc = nulls.get(name, 0) or 0
+        columns.append({
+            "name": name,
+            "type": c["data_type"],
+            "nullable": c["is_nullable"] == "YES",
+            "is_target": name == cfg.target_col,
+            "is_categorical": name in cat,
+            "null_count": nc,
+            "null_pct": round(100 * nc / total, 2) if total else 0.0,
+        })
+
+    return {
+        "project": project_id,
+        "dataset": ds,
+        "table": tbl,
+        "target_col": cfg.target_col,
+        "n_rows": total,
+        "n_columns": len(cols),
+        "size_mb": round((m.get("size_bytes") or 0) / 1e6, 1),
+        "last_loaded_at": _iso(m.get("last_modified")),
+        "columns": columns,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Reentrenamiento (por proyecto)
 # ---------------------------------------------------------------------------
 
