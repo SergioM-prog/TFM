@@ -12,7 +12,6 @@ import { ModelDetailPage } from './pages/ModelDetailPage';
 import { InferencesPage } from './pages/InferencesPage';
 import { InferenceDetailPage } from './pages/InferenceDetailPage';
 import { AlertsPage } from './pages/AlertsPage';
-import { AlertCenterPage } from './pages/AlertCenterPage';
 import { ExperimentsPage } from './pages/ExperimentsPage';
 import { MonitoringPage } from './pages/MonitoringPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -51,7 +50,6 @@ export default function App() {
           <Route path="inferencias" element={<InferencesPage />} />
           <Route path="inferencias/:batchId" element={<InferenceDetailPage />} />
           <Route path="alertas" element={<AlertsPage />} />
-          <Route path="centro-alertas" element={<AlertCenterPage />} />
           {/* Panel de administración: la propia página exige rol admin. */}
           <Route path="administracion" element={<AdminPage />} />
           <Route path="ajustes" element={<SettingsPage />} />
