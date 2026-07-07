@@ -72,6 +72,9 @@ def training_pipeline(
     train_window_rows: int,          # 0 = tabla completa
     window_watermark_gcs_uri: str,   # watermark de monitorización (ventana móvil)
     reference_gcs_uri: str,          # gs://.../reference_sample.parquet (pre-calculada)
+    train_window_mode: str,          # "full" | "window" | "first_pct" | "last_pct"
+    train_window_fraction: float,    # fracción (0-1) para first_pct/last_pct
+    auto_promote: bool,              # True → promover a champion automáticamente
 ):
     # ── Paso 1: Extraer datos desde BigQuery ──────────────────────────────────
     extract_task = extract_from_bigquery(
@@ -83,6 +86,8 @@ def training_pipeline(
         random_state             = random_state,
         train_window_rows        = train_window_rows,
         window_watermark_gcs_uri = window_watermark_gcs_uri,
+        train_window_mode        = train_window_mode,
+        train_window_fraction    = train_window_fraction,
     )
     # La tabla completa se carga en pandas (varios GB); la máquina por defecto
     # (e2-standard-4, 16 GB) provoca OOM. Vertex mapea estos límites a una máquina mayor.
@@ -142,6 +147,7 @@ def training_pipeline(
         model_display_name      = model_display_name,
         serving_container_image = serving_container,
         min_auc_threshold       = min_auc_threshold,
+        auto_promote            = auto_promote,
     )
     register_task.after(eval_task)
     register_task.after(ref_task)
@@ -214,6 +220,9 @@ def _build_parameter_values(
         "train_window_rows":        cfg.train_window_rows,
         "window_watermark_gcs_uri": window_watermark,
         "reference_gcs_uri":        reference_gcs_uri,
+        "train_window_mode":        cfg.train_window_mode,
+        "train_window_fraction":    cfg.train_window_fraction,
+        "auto_promote":             False,  # CLI: challenger (el 1º se auto-promueve)
     }
 
 

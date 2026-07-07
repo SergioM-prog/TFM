@@ -119,6 +119,21 @@ export interface RetrainResponse {
   console_url: string;
 }
 
+/** Overrides opcionales del reentrenamiento (todo lo omitido usa el default del proyecto). */
+export interface RetrainOptions {
+  feature_engineering?: 'baseline' | 'scaled' | 'log_scaled';
+  hp_strategy?: 'fixed' | 'inherit' | 'search';
+  n_estimators?: number;
+  learning_rate?: number;
+  num_leaves?: number;
+  min_auc_threshold?: number;
+  random_state?: number;
+  train_window_mode?: 'full' | 'window' | 'first_pct' | 'last_pct';
+  train_window_rows?: number;
+  train_window_fraction?: number;
+  auto_promote?: boolean;
+}
+
 async function get<T>(path: string): Promise<T | null> {
   if (!config.apiBaseUrl) return null;
   try {
@@ -152,8 +167,12 @@ export const getProjectAlerts = async (id: string) => {
   return d?.alerts ?? null;
 };
 
-export async function retrainProject(id: string): Promise<RetrainResponse> {
-  const res = await apiFetch(`/projects/${encodeURIComponent(id)}/retrain`, { method: 'POST' });
+export async function retrainProject(id: string, opts: RetrainOptions = {}): Promise<RetrainResponse> {
+  const res = await apiFetch(`/projects/${encodeURIComponent(id)}/retrain`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(opts),
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.detail ?? `Error ${res.status} lanzando el reentrenamiento`);

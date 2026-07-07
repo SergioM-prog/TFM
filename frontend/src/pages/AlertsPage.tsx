@@ -5,11 +5,12 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, BellRing, CheckCircle2, ExternalLink, RefreshCw, TrendingDown } from 'lucide-react';
 import { ProjectSelect } from '../components/ui/ProjectSelect';
+import { RetrainModal } from '../features/alerts/RetrainModal';
 import { useProject } from '../context/ProjectContext';
 import { useToast } from '../context/ToastContext';
 import {
   getProjectAlerts, retrainProject,
-  type ProjectAlert, type RetrainResponse,
+  type ProjectAlert, type RetrainOptions, type RetrainResponse,
 } from '../services/projectsService';
 
 const fmtDate = (iso: string | null) =>
@@ -31,6 +32,7 @@ export function AlertsPage() {
   const [alerts, setAlerts] = useState<ProjectAlert[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [retraining, setRetraining] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
   const [lastJob, setLastJob] = useState<RetrainResponse | null>(null);
 
   useEffect(() => {
@@ -43,11 +45,12 @@ export function AlertsPage() {
     return () => { active = false; };
   }, [selected.id]);
 
-  async function handleRetrain() {
+  async function handleRetrain(opts: RetrainOptions) {
     setRetraining(true);
     try {
-      const res = await retrainProject(selected.id);
+      const res = await retrainProject(selected.id, opts);
       setLastJob(res);
+      setConfigOpen(false);
       showToast(`Reentrenamiento de ${selected.label} lanzado en Vertex AI`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Error lanzando el reentrenamiento', 'error');
@@ -69,7 +72,7 @@ export function AlertsPage() {
           <ProjectSelect />
           <button
             type="button"
-            onClick={handleRetrain}
+            onClick={() => setConfigOpen(true)}
             disabled={retraining}
             className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-600 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           >
@@ -144,6 +147,14 @@ export function AlertsPage() {
         pipeline de Vertex AI para este proyecto; la nueva versión queda como challenger hasta su
         promoción manual.
       </p>
+
+      <RetrainModal
+        open={configOpen}
+        projectLabel={selected.label}
+        submitting={retraining}
+        onClose={() => setConfigOpen(false)}
+        onSubmit={handleRetrain}
+      />
     </div>
   );
 }

@@ -123,6 +123,15 @@ class DatasetPipelineConfig:
     # salen X viejas en cada retrain).
     train_window_rows: int = 0
 
+    # ── Selección de datos de entrenamiento ───────────────────────────────────
+    # "full"      → toda la tabla (por defecto)
+    # "window"    → ventana móvil: últimas `train_window_rows` filas (watermark)
+    # "first_pct" → primeras `train_window_fraction` (0-1) de la tabla, por orden
+    # "last_pct"  → últimas `train_window_fraction` (0-1) de la tabla, por orden
+    # (El orden es el de la tabla, no cronológico salvo que se ingeste por fecha.)
+    train_window_mode: str = "full"
+    train_window_fraction: float = 0.0
+
     # ── Drift detection ───────────────────────────────────────────────────────
     drift: DriftConfig = field(default_factory=DriftConfig)
 
