@@ -175,7 +175,7 @@ def promote_challenger(model_id: str, request: Request):
 
     from google.cloud import aiplatform
 
-    aiplatform.init(project=settings.project_id, location=settings.region)
+    aiplatform.init(project=settings.project_id, location=settings.region, staging_bucket=settings.pipeline_root())
     models = aiplatform.Model.list(
         filter=f'display_name="{settings.model_display_name}"',
         project=settings.project_id, location=settings.region,

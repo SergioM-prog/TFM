@@ -301,8 +301,7 @@ def build_training_params(cfg) -> dict:
         "feature_engineering":      cfg.feature_engineering,
         "train_window_rows":        cfg.train_window_rows,
         "window_watermark_gcs_uri": (
-            f"gs://{settings.project_id}-tfm-iadata-data-{settings.env}/"
-            f"vertex_pipelines/{cfg.name}/monitoring_watermark.json"
+            f"{pipeline_root}/{cfg.name}/monitoring_watermark.json"
         ),
         "reference_gcs_uri": f"{pipeline_root}/{cfg.name}/reference_sample.parquet",
     }
@@ -314,8 +313,9 @@ def submit_retrain(cfg) -> dict:
 
     from google.cloud import aiplatform
 
-    aiplatform.init(project=settings.project_id, location=settings.region)
     pipeline_root = settings.pipeline_root()
+    # staging_bucket explícito: sin él, Vertex crea un bucket cloud-ai-platform-* propio.
+    aiplatform.init(project=settings.project_id, location=settings.region, staging_bucket=pipeline_root)
     template_uri = f"{pipeline_root}/{cfg.name}/training_pipeline.yaml"
 
     try:

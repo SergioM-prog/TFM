@@ -107,7 +107,7 @@ def monitoring_pipeline(
 # ---------------------------------------------------------------------------
 
 def _pipeline_root(project_id: str, cfg: DatasetPipelineConfig, env: str) -> str:
-    return f"gs://{project_id}-tfm-iadata-data-{env}/vertex_pipelines"
+    return f"gs://{project_id}-model-artifacts-bucket-{env}/vertex_pipelines"
 
 
 def _build_parameter_values(
@@ -149,14 +149,15 @@ def run_monitoring_pipeline(
     wait: bool = False,
 ) -> None:
     pipeline_root = _pipeline_root(project_id, cfg, env)
-    aiplatform.init(project=project_id, location=region)
+    # staging_bucket explícito: sin él, Vertex crea un bucket cloud-ai-platform-* propio.
+    aiplatform.init(project=project_id, location=region, staging_bucket=pipeline_root)
     compile_monitoring_pipeline()
 
     # Subir el YAML compilado a GCS para que decide_and_trigger_retrain
     # lo use al lanzar el reentrenamiento
     from google.cloud import storage
     gcs_client  = storage.Client(project=project_id)
-    bucket_name = f"{project_id}-tfm-iadata-data-{env}"
+    bucket_name = f"{project_id}-model-artifacts-bucket-{env}"
     blob_path   = f"vertex_pipelines/{cfg.name}/compiled_pipeline.yaml"
     gcs_client.bucket(bucket_name).blob(blob_path).upload_from_filename(
         "monitoring_pipeline.yaml"
@@ -202,7 +203,7 @@ def schedule_monitoring(
 
     from google.cloud import storage
     gcs_client  = storage.Client(project=project_id)
-    bucket_name = f"{project_id}-tfm-iadata-data-{env}"
+    bucket_name = f"{project_id}-model-artifacts-bucket-{env}"
     blob_path   = f"vertex_pipelines/{cfg.name}/monitoring_pipeline.yaml"
     gcs_client.bucket(bucket_name).blob(blob_path).upload_from_filename(
         "monitoring_pipeline.yaml"

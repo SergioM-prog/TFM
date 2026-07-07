@@ -181,10 +181,10 @@ def _build_parameter_values(
     """Extrae del config todos los valores que el pipeline necesita para orquestar."""
     pipeline_root     = _pipeline_root(project_id, cfg, env)
     reference_gcs_uri = f"{pipeline_root}/{cfg.name}/reference_sample.parquet"
-    # El watermark vive en el root del monitoring pipeline (otro bucket)
+    # El watermark vive bajo el mismo pipeline_root (model-artifacts-bucket), que
+    # comparten monitoring, training y la API.
     window_watermark  = (
-        f"gs://{project_id}-tfm-iadata-data-{env}/vertex_pipelines/"
-        f"{cfg.name}/monitoring_watermark.json"
+        f"{pipeline_root}/{cfg.name}/monitoring_watermark.json"
     )
     hp_strategy = cfg.hp_strategy or (
         "inherit" if cfg.inherit_champion_params else "search"
@@ -234,7 +234,8 @@ def run_training_pipeline(
     wait: bool = False,
 ):
     pipeline_root = _pipeline_root(project_id, cfg, env)
-    aiplatform.init(project=project_id, location=region)
+    # staging_bucket explícito: sin él, Vertex crea un bucket cloud-ai-platform-* propio.
+    aiplatform.init(project=project_id, location=region, staging_bucket=pipeline_root)
     compile_training_pipeline()
 
     # Subir el YAML compilado a GCS: es el template que usa la API
