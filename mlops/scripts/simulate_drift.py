@@ -13,6 +13,7 @@ los datasets distintos pueden lanzarse en paralelo (procesos separados).
 Uso:
   python -m mlops.scripts.simulate_drift --dataset impago_credito
   python -m mlops.scripts.simulate_drift --dataset telco_churn --severities 0,1,2
+  python -m mlops.scripts.simulate_drift --dataset all
 """
 from __future__ import annotations
 
@@ -29,7 +30,8 @@ def main() -> None:
     parser.add_argument("--project", default="tfm-ms-497614")
     parser.add_argument("--region",  default="europe-west1")
     parser.add_argument("--env",     default="dev", choices=["dev", "prod"])
-    parser.add_argument("--dataset", required=True, choices=list(CONFIGS.keys()))
+    parser.add_argument("--dataset", required=True,
+                        choices=[*CONFIGS.keys(), "all"])
     parser.add_argument("--severities", default=None,
                         help="Lista separada por comas, ej: 0,0.8,1.6,2.5")
     args = parser.parse_args()
@@ -38,18 +40,20 @@ def main() -> None:
         [float(s) for s in args.severities.split(",")]
         if args.severities else DEFAULT_SEVERITIES
     )
-    cfg = CONFIGS[args.dataset]
+    datasets = list(CONFIGS.keys()) if args.dataset == "all" else [args.dataset]
 
-    for i, sev in enumerate(severities, 1):
-        print(f"\n=== [{i}/{len(severities)}] {args.dataset} :: severidad {sev} ===")
-        run_monitoring_pipeline(
-            project_id     = args.project,
-            region         = args.region,
-            cfg            = cfg,
-            env            = args.env,
-            drift_severity = sev,
-            wait           = True,   # secuencial: comparten watermark
-        )
+    for name in datasets:
+        cfg = CONFIGS[name]
+        for i, sev in enumerate(severities, 1):
+            print(f"\n=== {name} [{i}/{len(severities)}] :: severidad {sev} ===")
+            run_monitoring_pipeline(
+                project_id     = args.project,
+                region         = args.region,
+                cfg            = cfg,
+                env            = args.env,
+                drift_severity = sev,
+                wait           = True,   # secuencial: comparten watermark
+            )
 
 
 if __name__ == "__main__":

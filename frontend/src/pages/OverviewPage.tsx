@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, CartesianGrid, ReferenceLine } from 'recharts';
 import { ProjectSelect } from '../components/ui/ProjectSelect';
+import { useChartTheme } from '../components/charts/chartTheme';
 import { useProject } from '../context/ProjectContext';
 import { getProjectOverview, type ProjectOverview } from '../services/projectsService';
 
@@ -26,9 +27,9 @@ const fmtDate = (iso: string) =>
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900/60">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-slate-100">{title}</h2>
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
         {action}
       </div>
       {children}
@@ -40,13 +41,13 @@ function Kpi({ icon, label, value, hint, hintCls, accent }: {
   icon: ReactNode; label: string; value: ReactNode; hint?: string; hintCls?: string; accent: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900/60">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-xs font-medium text-slate-400">{label}</span>
+        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
         <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${accent}`}>{icon}</span>
       </div>
-      <p className="text-2xl font-bold tracking-tight text-slate-50">{value}</p>
-      {hint && <p className={`mt-1 text-xs ${hintCls ?? 'text-slate-500'}`}>{hint}</p>}
+      <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{value}</p>
+      {hint && <p className={`mt-1 text-xs ${hintCls ?? 'text-slate-500 dark:text-slate-400'}`}>{hint}</p>}
     </div>
   );
 }
@@ -55,22 +56,18 @@ function Kpi({ icon, label, value, hint, hintCls, accent }: {
 // panel y desbordaba la tarjeta cuando el grid estiraba la fila.
 function EmptyState({ note }: { note: string }) {
   return (
-    <div className="flex min-h-[180px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-900/40 px-6 py-10 text-center">
-      <BarChart3 className="mb-2 text-slate-600" size={22} />
-      <p className="text-sm text-slate-400">{note}</p>
+    <div className="flex min-h-[180px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900/40">
+      <BarChart3 className="mb-2 text-slate-400 dark:text-slate-600" size={22} />
+      <p className="text-sm text-slate-500 dark:text-slate-400">{note}</p>
     </div>
   );
 }
-
-const CHART_TOOLTIP = {
-  contentStyle: { background: '#0f172a', border: '1px solid #334155', borderRadius: 8, fontSize: 12 },
-  labelStyle: { color: '#94a3b8' },
-};
 
 // ── Página ──────────────────────────────────────────────────────────────
 
 export function OverviewPage() {
   const { selected } = useProject();
+  const chart = useChartTheme();
   const [data, setData] = useState<ProjectOverview | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -101,12 +98,12 @@ export function OverviewPage() {
       {/* Cabecera */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-50">Resumen del Sistema</h1>
-          <p className="mt-1 text-sm text-slate-400">Estado del proyecto seleccionado: modelos, drift y experimentos</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Resumen del Sistema</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Estado del proyecto seleccionado: modelos, drift y experimentos</p>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <ProjectSelect />
-          <span className="inline-flex items-center gap-1.5 text-slate-500">
+          <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
             <RefreshCw size={13} /> Última evaluación: {fmtAgo(lastEval)}
           </span>
         </div>
@@ -115,41 +112,41 @@ export function OverviewPage() {
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Kpi icon={<Boxes size={16} />} label="Modelo" value={selected.model_display_name}
-          hint={`tabla ${selected.bq_table}`} accent="bg-violet-500/15 text-violet-300" />
+          hint={`tabla ${selected.bq_table}`} accent="bg-violet-500/15 text-violet-600 dark:text-violet-300" />
         <Kpi icon={<TrendingUp size={16} />} label="ROC-AUC (producción)"
           value={loading ? '…' : perf?.latest?.roc_auc?.toFixed(3) ?? '—'}
           hint={perf?.latest ? `versión ${perf.latest.model_version}` : 'sin evaluaciones'}
-          accent="bg-sky-500/15 text-sky-300" />
+          accent="bg-sky-500/15 text-sky-600 dark:text-sky-300" />
         <Kpi icon={<BarChart3 size={16} />} label="Data Drift"
           value={loading ? '…' : drift?.latest ? `${Math.round(drift.latest.share_drifted * 100)}%` : '—'}
           hint={drift?.latest ? `${drift.latest.n_drifted}/${drift.latest.n_features} features (umbral ${Math.round((drift.threshold) * 100)}%)` : 'sin monitorización'}
-          hintCls={drift?.alert ? 'text-red-400' : undefined}
-          accent="bg-fuchsia-500/15 text-fuchsia-300" />
+          hintCls={drift?.alert ? 'text-red-500 dark:text-red-400' : undefined}
+          accent="bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300" />
         <Kpi icon={<Bell size={16} />} label="Estado"
           value={loading ? '…' : drift?.alert || perf?.latest?.alert_triggered ? 'Alerta' : 'Estable'}
           hint={drift?.alert ? 'drift sobre el umbral' : perf?.latest?.alert_triggered ? 'rendimiento degradado' : 'todo en orden'}
-          hintCls={drift?.alert || perf?.latest?.alert_triggered ? 'text-red-400' : undefined}
-          accent="bg-red-500/15 text-red-300" />
+          hintCls={drift?.alert || perf?.latest?.alert_triggered ? 'text-red-500 dark:text-red-400' : undefined}
+          accent="bg-red-500/15 text-red-600 dark:text-red-300" />
         <Kpi icon={<CalendarDays size={16} />} label="Inferencias" value={loading ? '…' : data?.inference.n_batches ?? 0}
           hint={data?.inference.n_rows ? `${data.inference.n_rows.toLocaleString()} filas · ${fmtAgo(data.inference.last_uploaded_at)}` : 'sin lotes subidos'}
-          accent="bg-amber-500/15 text-amber-300" />
+          accent="bg-amber-500/15 text-amber-600 dark:text-amber-300" />
       </div>
 
       {/* Fila: rendimiento + drift */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel
           title="Rendimiento de Modelos en Producción"
-          action={<span className="text-xs text-slate-500">ROC-AUC / F1 · ml_monitoring.model_performance</span>}
+          action={<span className="text-xs text-slate-500 dark:text-slate-400">ROC-AUC / F1 · ml_monitoring.model_performance</span>}
         >
           {!perf?.available ? (
             <EmptyState note={loading ? 'Cargando…' : 'Aún sin evaluaciones de producción para este proyecto. Ejecuta el pipeline de monitorización para generar la serie.'} />
           ) : perfSeries.length >= 2 ? (
             <ResponsiveContainer width="100%" height={260}>
               <LineChart data={perfSeries} margin={{ top: 8, right: 12, bottom: 0, left: -8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={{ stroke: '#334155' }} />
-                <YAxis domain={[0, 1]} tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={false} width={36} />
-                <RTooltip {...CHART_TOOLTIP} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: chart.tick }} tickLine={false} axisLine={{ stroke: chart.axisLine }} />
+                <YAxis domain={[0, 1]} tick={{ fontSize: 11, fill: chart.tick }} tickLine={false} axisLine={false} width={36} />
+                <RTooltip contentStyle={chart.tooltip} labelStyle={chart.tooltipLabel} />
                 <ReferenceLine y={perf.min_auc_threshold} stroke="#f87171" strokeDasharray="4 4" />
                 <Line type="monotone" dataKey="rocAuc" name="ROC-AUC" stroke="#a78bfa" strokeWidth={2.5} dot={{ r: 3 }} />
                 <Line type="monotone" dataKey="f1" name="F1" stroke="#34d399" strokeWidth={2} dot={{ r: 3 }} />
@@ -163,13 +160,13 @@ export function OverviewPage() {
                   ['Precisión', perf.latest?.precision], ['Recall', perf.latest?.recall],
                   ['Accuracy', perf.latest?.accuracy],
                 ] as [string, number | null | undefined][]).map(([k, v]) => (
-                  <div key={k} className="rounded-lg border border-slate-800 bg-slate-900/40 p-3 text-center">
-                    <p className="text-xs text-slate-400">{k}</p>
-                    <p className="mt-1 text-xl font-bold text-slate-50">{v == null ? '—' : v.toFixed(3)}</p>
+                  <div key={k} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-800 dark:bg-slate-900/40">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{k}</p>
+                    <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">{v == null ? '—' : v.toFixed(3)}</p>
                   </div>
                 ))}
               </div>
-              <p className="mt-3 text-xs text-slate-500">
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
                 {selected.model_display_name} · {perf.latest?.model_version} · {perf.latest?.n_samples?.toLocaleString()} muestras. La serie se acumula con cada ejecución de la monitorización.
               </p>
             </div>
@@ -178,17 +175,17 @@ export function OverviewPage() {
 
         <Panel
           title="Evolución del Data Drift"
-          action={<Link to="/monitorizacion" className="inline-flex items-center gap-1 text-xs font-medium text-violet-400 hover:text-violet-300">Ver monitoreo detallado <ArrowRight size={13} /></Link>}
+          action={<Link to="/monitorizacion" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 hover:text-violet-500 dark:text-violet-400 dark:hover:text-violet-300">Ver monitoreo detallado <ArrowRight size={13} /></Link>}
         >
           {!drift?.available ? (
             <EmptyState note={loading ? 'Cargando…' : 'Sin ejecuciones de monitorización para este proyecto todavía.'} />
           ) : (
             <ResponsiveContainer width="100%" height={260}>
               <LineChart data={driftSeries} margin={{ top: 8, right: 12, bottom: 0, left: -8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={{ stroke: '#334155' }} />
-                <YAxis domain={[0, 1]} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} axisLine={false} width={40} />
-                <RTooltip {...CHART_TOOLTIP} formatter={(v: number) => `${Math.round(v * 100)}%`} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: chart.tick }} tickLine={false} axisLine={{ stroke: chart.axisLine }} />
+                <YAxis domain={[0, 1]} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} tick={{ fontSize: 11, fill: chart.tick }} tickLine={false} axisLine={false} width={40} />
+                <RTooltip contentStyle={chart.tooltip} labelStyle={chart.tooltipLabel} formatter={(v: number) => `${Math.round(v * 100)}%`} />
                 <ReferenceLine y={drift.threshold} stroke="#f87171" strokeDasharray="4 4" label={{ value: 'umbral', fill: '#f87171', fontSize: 10, position: 'insideTopRight' }} />
                 <Line type="monotone" dataKey="share" name="% features con drift" stroke="#e879f9" strokeWidth={2.5} dot={{ r: 3 }} />
               </LineChart>
@@ -201,23 +198,23 @@ export function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel
           title="Últimos Experimentos"
-          action={<Link to="/experimentos" className="inline-flex items-center gap-1 text-xs font-medium text-violet-400 hover:text-violet-300">Ver todos <ArrowRight size={13} /></Link>}
+          action={<Link to="/experimentos" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 hover:text-violet-500 dark:text-violet-400 dark:hover:text-violet-300">Ver todos <ArrowRight size={13} /></Link>}
         >
           {experiments.length === 0 ? (
             <EmptyState note={loading ? 'Cargando…' : 'Sin entrenamientos registrados aún para este proyecto.'} />
           ) : (
-            <ul className="divide-y divide-slate-800/70">
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
               {experiments.map((e) => (
                 <li key={e.run_id} className="flex items-center gap-3 py-3">
-                  <FlaskConical size={16} className="shrink-0 text-violet-400" />
+                  <FlaskConical size={16} className="shrink-0 text-violet-500 dark:text-violet-400" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-200">
+                    <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">
                       {e.feature_engineering ?? 'baseline'} · {e.hp_strategy ?? '—'}
-                      {e.model_version && <span className="ml-2 rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] text-violet-300">v{e.model_version}</span>}
+                      {e.model_version && <span className="ml-2 rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] text-violet-600 dark:text-violet-300">v{e.model_version}</span>}
                     </p>
-                    <p className="text-xs text-slate-500">{fmtAgo(e.created_at)} · {e.n_train_rows?.toLocaleString() ?? '—'} filas</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{fmtAgo(e.created_at)} · {e.n_train_rows?.toLocaleString() ?? '—'} filas</p>
                   </div>
-                  <span className="shrink-0 text-sm font-semibold text-slate-100">
+                  <span className="shrink-0 text-sm font-semibold text-slate-900 dark:text-slate-100">
                     {e.roc_auc != null ? `AUC ${e.roc_auc.toFixed(3)}` : '—'}
                   </span>
                 </li>
@@ -230,40 +227,40 @@ export function OverviewPage() {
           {lastEval ? (
             <ul className="space-y-4">
               <li className="flex gap-3">
-                <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-400" />
+                <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-sm font-medium text-slate-200">Monitorización de drift completada</p>
-                    <span className="shrink-0 text-xs text-slate-500">{fmtAgo(drift?.latest?.evaluated_at)}</span>
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Monitorización de drift completada</p>
+                    <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{fmtAgo(drift?.latest?.evaluated_at)}</span>
                   </div>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {selected.model_display_name}: {drift?.latest?.n_drifted}/{drift?.latest?.n_features} features con drift (PSI)
                   </p>
                 </div>
               </li>
               {drift?.alert && (
                 <li className="flex gap-3">
-                  <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-400" />
+                  <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-500 dark:text-amber-400" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium text-slate-200">Data drift por encima del umbral</p>
-                      <span className="shrink-0 text-xs text-slate-500">{fmtAgo(drift?.latest?.evaluated_at)}</span>
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Data drift por encima del umbral</p>
+                      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{fmtAgo(drift?.latest?.evaluated_at)}</span>
                     </div>
-                    <p className="text-xs text-slate-400">
-                      Revisa las <Link to="/alertas" className="text-violet-400 hover:text-violet-300">alertas</Link> y considera reentrenar.
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Revisa las <Link to="/alertas" className="text-violet-600 hover:text-violet-500 dark:text-violet-400 dark:hover:text-violet-300">alertas</Link> y considera reentrenar.
                     </p>
                   </div>
                 </li>
               )}
               {experiments[0] && (
                 <li className="flex gap-3">
-                  <FlaskConical size={18} className="mt-0.5 shrink-0 text-sky-400" />
+                  <FlaskConical size={18} className="mt-0.5 shrink-0 text-sky-500 dark:text-sky-400" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium text-slate-200">Entrenamiento completado</p>
-                      <span className="shrink-0 text-xs text-slate-500">{fmtAgo(experiments[0].created_at)}</span>
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Entrenamiento completado</p>
+                      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{fmtAgo(experiments[0].created_at)}</span>
                     </div>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       {experiments[0].feature_engineering} · AUC {experiments[0].roc_auc?.toFixed(3) ?? '—'}
                       {experiments[0].registered ? ' · registrado en Model Registry' : ''}
                     </p>

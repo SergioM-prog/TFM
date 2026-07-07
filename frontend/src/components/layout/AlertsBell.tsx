@@ -35,15 +35,15 @@ export function AlertsBell() {
     <div ref={ref} className="fixed bottom-6 right-6 z-50">
       {/* Panel desplegable (se abre hacia arriba) */}
       {open && (
-        <div className="absolute bottom-full right-0 mb-3 w-80 origin-bottom-right animate-modal-pop overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <h3 className="text-sm font-semibold text-slate-900">Alertas de drift</h3>
-            <span className="text-xs text-slate-400">{selected.label}</span>
+        <div className="absolute bottom-full right-0 mb-3 w-80 origin-bottom-right animate-modal-pop overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-4 py-3">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Alertas de drift</h3>
+            <span className="text-xs text-slate-400 dark:text-slate-500">{selected.label}</span>
           </div>
 
           <div className="max-h-96 overflow-auto scrollbar-thin p-2">
             {count === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-slate-400">
+              <p className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                 No hay alertas activas 🎉
               </p>
             ) : (
@@ -57,18 +57,18 @@ export function AlertsBell() {
                       setOpen(false);
                       navigate('/alertas');
                     }}
-                    className={`mb-1 block w-full rounded-lg border p-3 text-left transition-shadow hover:shadow-card ${critical ? 'border-red-200 bg-red-50/60' : 'border-amber-200 bg-amber-50/60'}`}
+                    className={`mb-1 block w-full rounded-lg border p-3 text-left transition-shadow hover:shadow-card ${critical ? 'border-red-200 bg-red-50/60 dark:bg-red-500/10' : 'border-amber-200 bg-amber-50/60 dark:bg-amber-500/10'}`}
                   >
                     <div className="flex items-center gap-2">
                       <Icon size={14} className={critical ? 'text-red-500' : 'text-amber-500'} />
-                      <span className="truncate text-sm font-semibold text-slate-900">
+                      <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {alert.type === 'data_drift' ? 'Data drift' : 'Concept drift'}
                       </span>
                       <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${critical ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>
                         {critical ? 'Crítica' : 'Aviso'}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">{alert.message}</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{alert.message}</p>
                   </button>
                 );
               })
@@ -81,7 +81,7 @@ export function AlertsBell() {
               setOpen(false);
               navigate('/alertas');
             }}
-            className="flex w-full items-center justify-center gap-1.5 border-t border-slate-100 px-4 py-3 text-sm font-medium text-brand-600 transition-colors hover:bg-brand-50"
+            className="flex w-full items-center justify-center gap-1.5 border-t border-slate-100 dark:border-slate-800 px-4 py-3 text-sm font-medium text-brand-600 transition-colors hover:bg-brand-50"
           >
             Ver todas las alertas
             <ArrowRight size={15} />
@@ -92,7 +92,7 @@ export function AlertsBell() {
       {/* Botón flotante */}
       <button
         onClick={() => setOpen((o) => !o)}
-        className="relative flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-lg transition-colors hover:text-brand-600"
+        className="relative flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 shadow-lg transition-colors hover:text-brand-600"
         aria-label={`Alertas${count > 0 ? ` (${count} activas)` : ''}`}
       >
         <Bell size={20} />

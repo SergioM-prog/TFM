@@ -5,13 +5,13 @@ import { useProject } from '../../context/ProjectContext';
 export function ProjectSelect() {
   const { projects, selectedId, setSelectedId } = useProject();
   return (
-    <label className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5">
+    <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5">
       <FolderKanban size={15} className="shrink-0 text-violet-400" />
-      <span className="text-xs font-medium text-slate-400">Proyecto</span>
+      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Proyecto</span>
       <select
         value={selectedId}
         onChange={(e) => setSelectedId(e.target.value)}
-        className="bg-transparent text-sm font-medium text-slate-100 focus:outline-none [&>option]:bg-slate-900"
+        className="bg-transparent text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none [&>option]:bg-white dark:[&>option]:bg-slate-900"
       >
         {projects.map((p) => (
           <option key={p.id} value={p.id}>{p.label}</option>

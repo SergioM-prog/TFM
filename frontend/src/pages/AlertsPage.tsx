@@ -60,8 +60,8 @@ export function AlertsPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-50">Centro de Alertas</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Centro de Alertas</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Alertas de drift del proyecto y acción de reentrenamiento
           </p>
         </div>
@@ -94,25 +94,25 @@ export function AlertsPage() {
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60">
         {loading ? (
-          <p className="p-8 text-center text-sm text-slate-500">Cargando alertas…</p>
+          <p className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">Cargando alertas…</p>
         ) : alerts == null ? (
           <div className="flex min-h-[200px] flex-col items-center justify-center px-6 py-10 text-center">
-            <BellRing className="mb-2 text-slate-600" size={22} />
-            <p className="text-sm text-slate-400">Conecta la API para ver las alertas del proyecto.</p>
+            <BellRing className="mb-2 text-slate-400 dark:text-slate-600" size={22} />
+            <p className="text-sm text-slate-500 dark:text-slate-400">Conecta la API para ver las alertas del proyecto.</p>
           </div>
         ) : alerts.length === 0 ? (
           <div className="flex min-h-[200px] flex-col items-center justify-center px-6 py-10 text-center">
             <CheckCircle2 className="mb-2 text-emerald-400" size={24} />
-            <p className="text-sm font-medium text-slate-200">Sin alertas activas</p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Sin alertas activas</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Ni el data drift ni el rendimiento superan los umbrales configurados
               ({Math.round(selected.drift_share_threshold * 100)}% de features / AUC {selected.min_auc_threshold}).
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-slate-800/70">
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
             {alerts.map((a) => {
               const sev = SEVERITY[a.severity];
               const type = TYPE_LABEL[a.type];
@@ -124,12 +124,12 @@ export function AlertsPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-medium text-slate-100">{type.text}</p>
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{type.text}</p>
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${sev.cls}`}>{sev.text}</span>
                     </div>
-                    <p className="mt-0.5 text-sm text-slate-400">{a.message}</p>
+                    <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{a.message}</p>
                   </div>
-                  <span className="shrink-0 text-xs text-slate-500">{fmtDate(a.evaluated_at)}</span>
+                  <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{fmtDate(a.evaluated_at)}</span>
                 </li>
               );
             })}
@@ -137,7 +137,7 @@ export function AlertsPage() {
         )}
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-500 dark:text-slate-400">
         Las alertas se derivan de las tablas de monitorización en BigQuery: data drift cuando el
         porcentaje de features con drift supera el umbral del proyecto, y concept drift cuando el
         ROC-AUC del champion cae por debajo del mínimo. El reentrenamiento lanza el training
