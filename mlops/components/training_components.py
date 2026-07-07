@@ -42,6 +42,8 @@ def extract_from_bigquery(
     window_watermark_gcs_uri: str,
     train_test_data: Output[Dataset],
     simulation_data: Output[Dataset],
+    train_window_mode: str = "full",
+    train_window_fraction: float = 0.0,
 ) -> int:
     """
     Lee la tabla dbt-limpia de BigQuery y separa el conjunto de simulación (20%)
@@ -64,7 +66,8 @@ def extract_from_bigquery(
     table_ref = f"`{project_id}.{bq_dataset}.{bq_table}`"
 
     window_offset = 0
-    if train_window_rows > 0:
+    if train_window_mode == "window" and train_window_rows > 0:
+        # Ventana móvil: últimas train_window_rows filas "llegadas" (watermark).
         arrived = 0
         if window_watermark_gcs_uri:
             bkt, path = window_watermark_gcs_uri.replace("gs://", "").split("/", 1)
@@ -78,6 +81,16 @@ def extract_from_bigquery(
                  f"LIMIT {train_window_rows} OFFSET {window_offset}")
         print(f"[VENTANA MÓVIL] filas llegadas={arrived:,}, total={total:,} "
               f"→ ventana [{window_offset:,}, {window_offset + train_window_rows:,})")
+    elif train_window_mode in ("first_pct", "last_pct") and 0 < train_window_fraction < 1:
+        # Selección por porcentaje: primeras/últimas fracción de la tabla (por
+        # orden de la tabla; cronológico solo si se ingesta por fecha).
+        total = client.get_table(f"{project_id}.{bq_dataset}.{bq_table}").num_rows
+        n = max(1, int(total * train_window_fraction))
+        window_offset = 0 if train_window_mode == "first_pct" else max(0, total - n)
+        query = (f"SELECT * FROM {table_ref} "
+                 f"LIMIT {n} OFFSET {window_offset}")
+        print(f"[SELECCIÓN {train_window_mode}] total={total:,}, "
+              f"fracción={train_window_fraction} → {n:,} filas desde offset {window_offset:,}")
     else:
         query = f"SELECT * FROM {table_ref}"
 
@@ -470,6 +483,7 @@ def register_model_to_registry(
     model_display_name: str,
     serving_container_image: str,
     min_auc_threshold: float,
+    auto_promote: bool = False,
 ) -> str:
     """
     Sube el modelo al Vertex AI Model Registry si supera el umbral de AUC.
@@ -561,9 +575,12 @@ def register_model_to_registry(
     # champion en una versión antigua → re-promovería el challenger por error.
     versions = registry.list_versions()
     has_champion = any("champion" in (v.version_aliases or []) for v in versions)
-    if not has_champion:
+    if auto_promote or not has_champion:
         registry.add_version_aliases(new_aliases=["champion"], version=model.version_id)
-        print("  Sin champion previo → alias 'champion' asignado automáticamente")
+        if auto_promote:
+            print("  auto_promote=True → alias 'champion' asignado a esta versión")
+        else:
+            print("  Sin champion previo → alias 'champion' asignado automáticamente")
     else:
         print("  Ya existe un champion → esta versión queda solo como 'challenger' "
               "(promoción = decisión manual)")

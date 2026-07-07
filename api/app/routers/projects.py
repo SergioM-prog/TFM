@@ -15,8 +15,10 @@ from __future__ import annotations
 import json
 import logging
 from functools import lru_cache
+from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
 from ..config import settings
 
@@ -267,7 +269,45 @@ def project_alerts(project_id: str):
 # Reentrenamiento (por proyecto)
 # ---------------------------------------------------------------------------
 
-def build_training_params(cfg) -> dict:
+class RetrainOptions(BaseModel):
+    """Overrides opcionales del panel de reentrenamiento. Lo que no se envía
+    conserva el valor por defecto de la config del proyecto."""
+    feature_engineering: Optional[Literal["baseline", "scaled", "log_scaled"]] = None
+    hp_strategy: Optional[Literal["fixed", "inherit", "search"]] = None
+    n_estimators: Optional[int] = None
+    learning_rate: Optional[float] = None
+    num_leaves: Optional[int] = None
+    min_auc_threshold: Optional[float] = None
+    random_state: Optional[int] = None
+    train_window_mode: Optional[Literal["full", "window", "first_pct", "last_pct"]] = None
+    train_window_rows: Optional[int] = None
+    train_window_fraction: Optional[float] = None
+    auto_promote: bool = False
+
+
+def _apply_overrides(cfg, opts: "RetrainOptions"):
+    """Aplica los overrides no nulos sobre la config del proyecto (dataclass)."""
+    from dataclasses import replace
+    from mlops.config.dataset_configs import LGBMParams
+
+    changes = {}
+    for f in ("feature_engineering", "hp_strategy", "min_auc_threshold",
+              "random_state", "train_window_mode", "train_window_rows",
+              "train_window_fraction"):
+        val = getattr(opts, f)
+        if val is not None:
+            changes[f] = val
+
+    lgbm_changes = {k: getattr(opts, k)
+                    for k in ("n_estimators", "learning_rate", "num_leaves")
+                    if getattr(opts, k) is not None}
+    if lgbm_changes:
+        changes["lgbm"] = replace(cfg.lgbm, **lgbm_changes)
+
+    return replace(cfg, **changes) if changes else cfg
+
+
+def build_training_params(cfg, auto_promote: bool = False) -> dict:
     """Parámetros del training pipeline (mismos nombres que la firma KFP).
 
     Espejo de mlops.pipelines.training_pipeline._build_parameter_values, que no
@@ -301,21 +341,24 @@ def build_training_params(cfg) -> dict:
         "feature_engineering":      cfg.feature_engineering,
         "train_window_rows":        cfg.train_window_rows,
         "window_watermark_gcs_uri": (
-            f"gs://{settings.project_id}-tfm-iadata-data-{settings.env}/"
-            f"vertex_pipelines/{cfg.name}/monitoring_watermark.json"
+            f"{pipeline_root}/{cfg.name}/monitoring_watermark.json"
         ),
         "reference_gcs_uri": f"{pipeline_root}/{cfg.name}/reference_sample.parquet",
+        "train_window_mode":        cfg.train_window_mode,
+        "train_window_fraction":    cfg.train_window_fraction,
+        "auto_promote":             auto_promote,
     }
 
 
-def submit_retrain(cfg) -> dict:
+def submit_retrain(cfg, auto_promote: bool = False) -> dict:
     """Lanza el training pipeline en Vertex AI para la config dada."""
     from datetime import datetime
 
     from google.cloud import aiplatform
 
-    aiplatform.init(project=settings.project_id, location=settings.region)
     pipeline_root = settings.pipeline_root()
+    # staging_bucket explícito: sin él, Vertex crea un bucket cloud-ai-platform-* propio.
+    aiplatform.init(project=settings.project_id, location=settings.region, staging_bucket=pipeline_root)
     template_uri = f"{pipeline_root}/{cfg.name}/training_pipeline.yaml"
 
     try:
@@ -323,7 +366,7 @@ def submit_retrain(cfg) -> dict:
             display_name=f"{cfg.name}-retrain-ui-{datetime.utcnow().strftime('%Y%m%d-%H%M')}",
             template_path=template_uri,
             pipeline_root=pipeline_root,
-            parameter_values=build_training_params(cfg),
+            parameter_values=build_training_params(cfg, auto_promote),
             enable_caching=False,
         )
         submit_kwargs = {}
@@ -344,5 +387,7 @@ def submit_retrain(cfg) -> dict:
 
 
 @router.post("/projects/{project_id}/retrain")
-def project_retrain(project_id: str):
-    return submit_retrain(_cfg(project_id))
+def project_retrain(project_id: str, opts: Optional[RetrainOptions] = None):
+    opts = opts or RetrainOptions()
+    cfg = _apply_overrides(_cfg(project_id), opts)
+    return submit_retrain(cfg, auto_promote=opts.auto_promote)
