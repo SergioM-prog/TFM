@@ -165,10 +165,8 @@ class DatasetPipelineConfig:
 
 IMPAGO_CREDITO = DatasetPipelineConfig(
     name               = "impago_credito",
-    # Tabla model-ready (df_modelado), igual que telco/paysim leen su *_ml.
-    # El ETL deja el crudo en credit_data.loans; la transformación produce este.
-    bq_dataset         = "impago_credito_ml",
-    bq_table           = "df_modelado",
+    bq_dataset         = "credit_data",
+    bq_table           = "loans",
     target_col         = "es_default",
     model_display_name = "impago-credito-lgbm",
     cat_cols = [
