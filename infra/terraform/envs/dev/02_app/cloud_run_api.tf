@@ -89,6 +89,18 @@ resource "google_bigquery_dataset_iam_member" "api_monitoring_viewer" {
   member     = "serviceAccount:${local.api_sa_email}"
 }
 
+# The Datasets tab (/projects/{id}/dataset) reads the model-ready tables of each
+# project (schema, row count, null %). Grant dataViewer on those datasets. The
+# *_ml datasets are created outside terraform (bootstrap_ml_datasets.py); the
+# member grant works regardless of who manages the dataset.
+resource "google_bigquery_dataset_iam_member" "api_modelready_viewer" {
+  for_each   = toset(["credit_data", "telco_ml", "paysim_ml"])
+  project    = var.project_id
+  dataset_id = each.value
+  role       = "roles/bigquery.dataViewer"
+  member     = "serviceAccount:${local.api_sa_email}"
+}
+
 # Launching a retrain (POST /projects/{id}/retrain) creates a Vertex AI
 # PipelineJob, which requires aiplatform.user in addition to actAs training SA.
 resource "google_project_iam_member" "api_aiplatform_user" {

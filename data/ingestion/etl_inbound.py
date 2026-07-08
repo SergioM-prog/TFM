@@ -129,9 +129,9 @@ def main() -> None:
     )
     load_inbound_records(records, PROJECT_ID, DATASET_ID, TABLE_ID)
 
-    # Score the batch and store predictions (credit-first; telco/paysim are
-    # landed but not scored yet). Inference failure must not lose the inbound
-    # rows already loaded above, so it is isolated in its own try/except.
+    # Score the batch and store predictions (credit, telco, paysim — each against
+    # its own champion). Inference failure must not lose the inbound rows already
+    # loaded above, so it is isolated in its own try/except.
     try:
         from .inference import score_dataframe
         from .loaders.load_predictions import load_prediction_records

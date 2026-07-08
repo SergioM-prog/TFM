@@ -1,15 +1,18 @@
-"""Model control-plane endpoints (migrated from the standalone backend).
+"""Model control-plane endpoints (multi-project: credit, telco, paysim).
 
 Exposes the model catalog and the MLOps actions the panel triggers:
-  GET  /models                 -> catalog (credit-first)
+  GET  /models                 -> catalog (one card per project, its champion)
   GET  /models/{id}            -> one model's detail
   GET  /models/{id}/drift      -> latest data-drift run from BigQuery
+  GET  /models/{id}/endpoint   -> the (batch) serving endpoint string
   POST /models/{id}/retrain    -> launch the Vertex AI training pipeline
   POST /models/{id}/promote    -> promote the challenger to champion
 
-Inference itself is NOT here: uploads are scored asynchronously by the inbound
-Cloud Run Job, which writes to inbound_data.predictions. Heavy Vertex/mlops
-imports are done lazily inside each handler so the service starts without them.
+Each card's champion (active version) is read from the Vertex AI Model Registry;
+its metrics come from ml_monitoring.training_runs. Inference itself is NOT here:
+uploads are scored asynchronously by the inbound Cloud Run Job, which writes to
+inbound_data.predictions. Heavy Vertex/BigQuery imports are lazy so the service
+starts without them.
 """
 from __future__ import annotations
 
@@ -23,82 +26,184 @@ from ..config import settings
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Catalogue card id -> permission/inference model id (credit, telco, paysim).
-_CARD_TO_MODEL = {
-    "credit-risk": "credit",
-    "fraud-detection": "paysim",
-    "churn-bancario": "telco",
-}
-
-
-def _perm_model(card_id: str) -> str:
-    """Permission id behind a catalogue card (defaults to the card id itself)."""
-    return _CARD_TO_MODEL.get(card_id, card_id)
-
-# The champion is served from the Vertex AI Model Registry; the API never loads
-# the artifacts (the inbound job does). Metric fields below are template values
-# the panel renders; live numbers come from the drift and inference endpoints.
-_CREDIT_RISK_BASE = {
-    "id": "credit-risk",
-    "name": "Riesgo de Crédito",
-    "category": "🏦 Sector Financiero & Riesgos",
-    "status": "active",
-    "mode": "batch",
-    "lastUpdated": "Vertex AI Model Registry",
-    "endpoint": "async: upload CSV → inbound_data.predictions",
-    "trend": [{"label": f"D-{i}", "value": round(90 + (i % 3) * 0.5, 1)} for i in range(16, 0, -1)],
-    "metrics": {
-        "activeVersion": "champion",
-        "performance": {
-            "f1": {"label": "F1 Score", "value": "0.671", "delta": "AUC en set de test", "direction": "neutral"},
-            "precision": {"label": "Precisión", "value": "—", "delta": "Ejecuta batch para calcular", "direction": "neutral"},
-            "recall": {"label": "Recall", "value": "—", "delta": "Ejecuta batch para calcular", "direction": "neutral"},
-            "aucRoc": {"label": "AUC-ROC", "value": "0.671", "delta": "sin cambio", "direction": "neutral"},
-        },
-        "f1Evolution": [{"label": f"S{i+1}", "f1": round(0.65 + i * 0.003, 3)} for i in range(8)],
-        "f1Threshold": 0.65,
-        "drift": [
-            {"feature": "ingresos_anuales", "psi": 0.06, "level": "ok"},
-            {"feature": "tipo_interes", "psi": 0.09, "level": "ok"},
-            {"feature": "antiguedad_laboral_num", "psi": 0.18, "level": "warning"},
-            {"feature": "grado_riesgo", "psi": 0.05, "level": "ok"},
-            {"feature": "porcentaje_uso_credito_revolving", "psi": 0.04, "level": "ok"},
-        ],
-        "predictionDistribution": [
-            {"bucket": "0.0-0.2", "production": 40, "training": 38},
-            {"bucket": "0.2-0.4", "production": 32, "training": 30},
-            {"bucket": "0.4-0.6", "production": 16, "training": 18},
-            {"bucket": "0.6-0.8", "production": 8, "training": 10},
-            {"bucket": "0.8-1.0", "production": 4, "training": 4},
-        ],
-        "versionHistory": [
-            {"version": "champion", "date": f"Vertex AI Registry ({settings.model_display_name})", "f1": 0.671, "active": True},
-        ],
+# Catalogue card id -> {permission/inference model id, CONFIGS project key,
+# display name, business category used to group the dashboard}.
+_CATALOG = {
+    "credit-risk": {
+        "model": "credit", "project": "impago_credito",
+        "name": "Riesgo de Crédito", "category": "🏦 Sector Financiero & Riesgos",
+    },
+    "fraud-detection": {
+        "model": "paysim", "project": "paysim_fraud",
+        "name": "Detección de Fraude", "category": "🏦 Sector Financiero & Riesgos",
+    },
+    "churn-bancario": {
+        "model": "telco", "project": "telco_churn",
+        "name": "Churn de Clientes", "category": "📡 Telecomunicaciones",
     },
 }
 
 
+def _meta(card_id: str) -> dict:
+    meta = _CATALOG.get(card_id)
+    if not meta:
+        raise HTTPException(status_code=404, detail="Modelo no encontrado")
+    return meta
+
+
+def _cfg(project_key: str):
+    from mlops.config.dataset_configs import CONFIGS
+
+    return CONFIGS[project_key]
+
+
+def _fmt(v) -> str:
+    return f"{v:.4f}" if isinstance(v, (int, float)) else "—"
+
+
+def _parse_auc(label) -> float | None:
+    """register_model_to_registry stores roc_auc as a label ('0_7204')."""
+    if not label:
+        return None
+    try:
+        return float(str(label).replace("_", "."))
+    except ValueError:
+        return None
+
+
+def _registry_info(display_name: str):
+    """(champion_version, champion_auc, versions) from the Model Registry.
+
+    champion_auc is read from the champion version's roc_auc label (authoritative,
+    covers champions that predate ml_monitoring.training_runs). versions is the
+    raw list_versions() output used to build the version history.
+    """
+    from google.cloud import aiplatform
+
+    aiplatform.init(project=settings.project_id, location=settings.region)
+    models = aiplatform.Model.list(
+        filter=f'display_name="{display_name}"',
+        project=settings.project_id, location=settings.region,
+    )
+    if not models:
+        return None, None, []
+    resource = models[0].resource_name.split("@")[0]
+    versions = list(models[0].versioning_registry.list_versions())
+    champ = next((v for v in versions if "champion" in (v.version_aliases or [])), None)
+    if not champ:
+        return None, None, versions
+    labels = aiplatform.Model(f"{resource}@{champ.version_id}").labels or {}
+    return champ.version_id, _parse_auc(labels.get("roc_auc")), versions
+
+
+def _run_aucs(model_name: str) -> dict[str, float]:
+    """{model_version: roc_auc} for registered runs (for challenger metrics)."""
+    from google.cloud import bigquery
+
+    client = bigquery.Client(project=settings.project_id)
+    query = f"""
+        SELECT model_version, roc_auc
+        FROM `{settings.project_id}.{settings.monitoring_dataset}.training_runs`
+        WHERE model_name = @m AND registered = TRUE AND model_version IS NOT NULL
+    """
+    job = bigquery.QueryJobConfig(query_parameters=[
+        bigquery.ScalarQueryParameter("m", "STRING", model_name),
+    ])
+    try:
+        return {r["model_version"]: r["roc_auc"] for r in client.query(query, job_config=job).result()}
+    except Exception as exc:  # noqa: BLE001 - a missing table shouldn't 500 the catalog
+        logger.warning("training_runs query failed for %s: %s", model_name, exc)
+        return {}
+
+
+def _card(card_id: str) -> dict:
+    """Build the full Model card for a project from its champion + metrics."""
+    meta = _meta(card_id)
+    cfg = _cfg(meta["project"])
+
+    try:
+        champion, champ_auc, versions = _registry_info(cfg.model_display_name)
+    except Exception as exc:  # noqa: BLE001 - registry hiccup => inactive card, not a 500
+        logger.warning("Registry lookup failed for %s: %s", cfg.model_display_name, exc)
+        champion, champ_auc, versions = None, None, []
+
+    run_aucs = _run_aucs(cfg.name)
+    if champ_auc is None and champion in run_aucs:
+        champ_auc = run_aucs[champion]
+
+    auc_str = _fmt(champ_auc)
+    version_history = []
+    for v in versions:
+        is_champ = v.version_id == champion
+        f1 = champ_auc if is_champ else run_aucs.get(v.version_id)
+        # Skip old versions with no recorded metric (predate training_runs); keep
+        # the champion always and any version with a known AUC.
+        if not is_champ and not isinstance(f1, (int, float)):
+            continue
+        version_history.append({
+            "version": v.version_id,
+            "date": v.version_create_time.date().isoformat() if v.version_create_time else "—",
+            "f1": round(f1, 4) if isinstance(f1, (int, float)) else 0,
+            "active": is_champ,
+        })
+    version_history.sort(key=lambda x: int(x["version"]) if x["version"].isdigit() else 0, reverse=True)
+
+    return {
+        "id": card_id,
+        "name": meta["name"],
+        "category": meta["category"],
+        "status": "active" if champion else "inactive",
+        "mode": "batch",
+        "lastUpdated": f"Vertex AI Registry · v{champion}" if champion else "sin champion",
+        "endpoint": "async: upload CSV → inbound_data.predictions",
+        # ponytail: flat sparkline at the champion AUC — the card needs a series;
+        # real per-week evolution isn't tracked, the detail drift comes from /drift.
+        "trend": [{"label": f"D-{i}", "value": round(champ_auc, 4) if champ_auc else 0}
+                  for i in range(8, 0, -1)],
+        "metrics": {
+            "activeVersion": f"v{champion}" if champion else "—",
+            "performance": {
+                "f1":        {"label": "F1 Score", "value": auc_str, "delta": "AUC en test", "direction": "neutral"},
+                "precision": {"label": "Precisión", "value": "—", "delta": "Ejecuta batch para calcular", "direction": "neutral"},
+                "recall":    {"label": "Recall", "value": "—", "delta": "Ejecuta batch para calcular", "direction": "neutral"},
+                "aucRoc":    {"label": "AUC-ROC", "value": auc_str, "delta": "champion", "direction": "neutral"},
+            },
+            "f1Evolution": [],
+            "f1Threshold": cfg.min_auc_threshold,
+            "drift": [],  # real per-feature drift served by /models/{id}/drift
+            "predictionDistribution": [],
+            "versionHistory": version_history,
+        },
+    }
+
+
 @router.get("/models")
 def list_models(request: Request):
-    # Only the models the caller may view (admins see all); a user without the
-    # permission never learns the model exists.
-    return [m for m in [_CREDIT_RISK_BASE] if can_view(request, _perm_model(m["id"]))]
+    # One card per project the caller may view (admins see all).
+    return [_card(cid) for cid, meta in _CATALOG.items()
+            if can_view(request, meta["model"])]
 
 
 @router.get("/models/{model_id}")
 def get_model(model_id: str, request: Request):
-    if model_id != "credit-risk":
-        raise HTTPException(status_code=404, detail="Modelo no encontrado")
-    require_view(request, _perm_model(model_id))
-    return _CREDIT_RISK_BASE
+    meta = _meta(model_id)
+    require_view(request, meta["model"])
+    return _card(model_id)
+
+
+@router.get("/models/{model_id}/endpoint")
+def get_endpoint(model_id: str, request: Request):
+    meta = _meta(model_id)
+    require_view(request, meta["model"])
+    return {"endpoint": "async: sube un CSV en «Añadir datos» → inbound_data.predictions"}
 
 
 @router.get("/models/{model_id}/drift")
 def get_drift(model_id: str, request: Request):
     """Latest monitoring run: per-feature drift from BigQuery."""
-    if model_id != "credit-risk":
-        raise HTTPException(status_code=404, detail="Modelo no encontrado")
-    require_view(request, _perm_model(model_id))
+    meta = _meta(model_id)
+    require_view(request, meta["model"])
+    cfg = _cfg(meta["project"])
 
     from google.cloud import bigquery
 
@@ -115,11 +220,11 @@ def get_drift(model_id: str, request: Request):
           )
         ORDER BY drift_detected DESC, drift_score DESC
     """
-    cfg = bigquery.QueryJobConfig(query_parameters=[
-        bigquery.ScalarQueryParameter("model", "STRING", settings.drift_model_name),
+    job = bigquery.QueryJobConfig(query_parameters=[
+        bigquery.ScalarQueryParameter("model", "STRING", cfg.name),
     ])
     try:
-        rows = list(client.query(query, job_config=cfg).result())
+        rows = list(client.query(query, job_config=job).result())
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Error consultando BigQuery: {exc}")
 
@@ -148,7 +253,7 @@ def get_drift(model_id: str, request: Request):
         "n_features": n_total,
         "n_drifted": n_drifted,
         "share_drifted": share,
-        "drift_detected": share >= 0.30,
+        "drift_detected": share >= cfg.drift.drift_share_threshold,
         "features": features,
     }
 
@@ -156,28 +261,26 @@ def get_drift(model_id: str, request: Request):
 @router.post("/models/{model_id}/retrain")
 def trigger_retrain(model_id: str, request: Request):
     """Launch the training pipeline on Vertex AI (user decision)."""
-    if model_id != "credit-risk":
-        raise HTTPException(status_code=404, detail="Modelo no encontrado")
-    require_infer(request, _perm_model(model_id))
+    meta = _meta(model_id)
+    require_infer(request, meta["model"])
 
-    from mlops.config.dataset_configs import IMPAGO_CREDITO
     from .projects import submit_retrain
 
-    return submit_retrain(IMPAGO_CREDITO)
+    return submit_retrain(_cfg(meta["project"]))
 
 
 @router.post("/models/{model_id}/promote")
 def promote_challenger(model_id: str, request: Request):
     """Promote the current challenger to champion (human validation)."""
-    if model_id != "credit-risk":
-        raise HTTPException(status_code=404, detail="Modelo no encontrado")
-    require_infer(request, _perm_model(model_id))
+    meta = _meta(model_id)
+    require_infer(request, meta["model"])
+    cfg = _cfg(meta["project"])
 
     from google.cloud import aiplatform
 
     aiplatform.init(project=settings.project_id, location=settings.region, staging_bucket=settings.pipeline_root())
     models = aiplatform.Model.list(
-        filter=f'display_name="{settings.model_display_name}"',
+        filter=f'display_name="{cfg.model_display_name}"',
         project=settings.project_id, location=settings.region,
     )
     for m in models:
