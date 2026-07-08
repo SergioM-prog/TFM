@@ -56,6 +56,15 @@ resource "google_storage_bucket_iam_member" "api_raw_writer" {
   member = "serviceAccount:${google_service_account.api.email}"
 }
 
+# Read the compiled pipeline template (vertex_pipelines/<dataset>/training_pipeline.yaml)
+# from the model-artifacts bucket when launching a retrain from the panel
+# (POST /projects/{id}/retrain builds a PipelineJob from that GCS template).
+resource "google_storage_bucket_iam_member" "api_artifacts_reader" {
+  bucket = module.model_artifacts_bucket.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.api.email}"
+}
+
 # ---- Vertex training pipeline identity ----
 # Dedicated SA the training pipeline runs as, so a fresh project does not depend
 # on the default compute SA having project Editor. Granted exactly what the

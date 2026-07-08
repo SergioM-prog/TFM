@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Database, FlaskConical, Boxes, History, Activity,
-  BellRing, ListChecks, Settings, PanelLeftClose, PanelLeft, LogOut, Hexagon, ShieldCheck,
+  BellRing, Settings, PanelLeftClose, PanelLeft, LogOut, Hexagon, ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
@@ -20,7 +20,6 @@ const links = [
   { to: '/inferencias', label: 'Inferencias', icon: History, end: false },
   { to: '/monitorizacion', label: 'Monitorización', icon: Activity, end: false },
   { to: '/alertas', label: 'Alertas', icon: BellRing, end: false },
-  { to: '/centro-alertas', label: 'Centro de Alertas', icon: ListChecks, end: false },
   { to: '/ajustes', label: 'Configuración', icon: Settings, end: false },
 ];
 

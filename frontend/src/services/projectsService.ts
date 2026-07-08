@@ -112,6 +112,28 @@ export interface ProjectAlert {
   run_id: string;
 }
 
+export interface DatasetColumn {
+  name: string;
+  type: string;
+  nullable: boolean;
+  is_target: boolean;
+  is_categorical: boolean;
+  null_count: number;
+  null_pct: number;
+}
+
+export interface ProjectDataset {
+  project: string;
+  dataset: string;
+  table: string;
+  target_col: string;
+  n_rows: number;
+  n_columns: number;
+  size_mb: number;
+  last_loaded_at: string | null;
+  columns: DatasetColumn[];
+}
+
 export interface RetrainResponse {
   status: string;
   job: string;
@@ -152,6 +174,9 @@ export const getProjectOverview = (id: string) =>
 
 export const getProjectMonitoring = (id: string) =>
   get<ProjectMonitoring>(`/projects/${encodeURIComponent(id)}/monitoring`);
+
+export const getProjectDataset = (id: string) =>
+  get<ProjectDataset>(`/projects/${encodeURIComponent(id)}/dataset`);
 
 export const getProjectExperiments = async (id: string) => {
   const d = await get<{ experiments: ExperimentRow[] }>(
