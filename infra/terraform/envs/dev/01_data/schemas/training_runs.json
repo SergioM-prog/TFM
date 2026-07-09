@@ -1,0 +1,110 @@
+[
+  {
+    "name": "run_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Unique identifier for each training run (UUID)"
+  },
+  {
+    "name": "model_name",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Dataset/model identifier (e.g. impago_credito, telco_churn, paysim_fraud)"
+  },
+  {
+    "name": "created_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "Timestamp when the training run was executed"
+  },
+  {
+    "name": "feature_engineering",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Feature engineering strategy used (baseline, scaled, log_scaled)"
+  },
+  {
+    "name": "hp_strategy",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Hyperparameter strategy (fixed, inherit, search)"
+  },
+  {
+    "name": "param_source",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Origin of the hyperparameters actually used"
+  },
+  {
+    "name": "hyperparams",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "JSON-encoded hyperparameters used for training"
+  },
+  {
+    "name": "roc_auc",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "ROC-AUC on the test set"
+  },
+  {
+    "name": "average_precision",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Average precision (PR-AUC) on the test set"
+  },
+  {
+    "name": "gini",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Gini coefficient on the test set"
+  },
+  {
+    "name": "optimal_threshold",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Optimal classification threshold found during evaluation"
+  },
+  {
+    "name": "n_train_rows",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Number of rows used for training"
+  },
+  {
+    "name": "n_test_rows",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Number of rows used for testing"
+  },
+  {
+    "name": "train_window_rows",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Size of the training window in rows (0 = full table)"
+  },
+  {
+    "name": "train_offset_rows",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Row offset of the training window (moving-window retraining)"
+  },
+  {
+    "name": "registered",
+    "type": "BOOLEAN",
+    "mode": "NULLABLE",
+    "description": "Whether the model passed the AUC threshold and was registered"
+  },
+  {
+    "name": "model_version",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Model version registered in Vertex AI Model Registry (null if not registered)"
+  },
+  {
+    "name": "pipeline_job",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Vertex AI pipeline job name that produced this run"
+  }
+]

@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from ..authz import require_infer
 from ..config import settings
 from ..schemas import SignUploadRequest, SignUploadResponse
+from ..services import project_registry
 from ..services.storage import generate_resumable_upload_url
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,8 @@ def _sanitize_filename(name: str) -> str:
 
 @router.post("/sign", response_model=SignUploadResponse)
 def sign_upload(req: SignUploadRequest, request: Request) -> SignUploadResponse:
-    if req.model_id not in settings.allowed_models:
+    # Built-in models (env) or a user-created project (runtime registry).
+    if req.model_id not in settings.allowed_models and not project_registry.is_custom(req.model_id):
         raise HTTPException(
             status_code=400,
             detail=f"Unknown model_id {req.model_id!r}; allowed: {settings.allowed_models}",

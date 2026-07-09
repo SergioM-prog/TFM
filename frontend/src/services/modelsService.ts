@@ -4,6 +4,7 @@
 
 import { config, MOCK_LATENCY_MS, MOCK_DEPLOY_MS } from '../config';
 import { apiFetch } from '../lib/api';
+import { getIdToken } from '../lib/firebase';
 import { mockModels, newModelTrend, newModelMetrics } from '../data/mockModels';
 import type {
   ExportFilters, Model, NewModelInput,
@@ -64,6 +65,89 @@ export async function mockAddModel(
     trend: newModelTrend(),
     metrics: newModelMetrics(),
   };
+}
+
+/**
+ * Sube un modelo preentrenado (bundle .zip) y lo registra como nueva versión
+ * del proyecto elegido, con rol champion o challenger. Usa XHR para reportar el
+ * progreso real de subida. Requiere API real (no funciona en modo mock).
+ */
+export async function uploadPretrainedModel(
+  modelId: string,
+  role: 'champion' | 'challenger',
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<{ status: string; version: string; role: string }> {
+  if (!config.apiBaseUrl) {
+    throw new Error('Subir un modelo requiere la API real (configura VITE_API_BASE_URL).');
+  }
+  const token = await getIdToken();
+  const form = new FormData();
+  form.append('role', role);
+  form.append('archive', file);
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${config.apiBaseUrl}/models/${modelId}/upload`);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText));
+      } else {
+        let detail: string | undefined;
+        try { detail = JSON.parse(xhr.responseText).detail; } catch { /* texto plano */ }
+        reject(new Error(detail ?? `Error subiendo el modelo (${xhr.status})`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Error de red al subir el modelo'));
+    xhr.send(form);
+  });
+}
+
+/**
+ * Crea un proyecto nuevo subiendo un CSV: se carga como tabla model-ready en
+ * BigQuery y queda registrado (aparece en todo el panel). NO entrena — el usuario
+ * lanza el reentrenamiento después. Requiere API real.
+ */
+export async function createProject(
+  name: string,
+  targetCol: string,
+  catCols: string[],
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<{ status: string; id: string; label: string; n_rows: number }> {
+  if (!config.apiBaseUrl) {
+    throw new Error('Crear un proyecto requiere la API real (configura VITE_API_BASE_URL).');
+  }
+  const token = await getIdToken();
+  const form = new FormData();
+  form.append('name', name);
+  form.append('target_col', targetCol);
+  form.append('cat_cols', JSON.stringify(catCols));
+  form.append('dataset', file);
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${config.apiBaseUrl}/projects`);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText));
+      } else {
+        let detail: string | undefined;
+        try { detail = JSON.parse(xhr.responseText).detail; } catch { /* texto plano */ }
+        reject(new Error(detail ?? `Error creando el proyecto (${xhr.status})`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Error de red al crear el proyecto'));
+    xhr.send(form);
+  });
 }
 
 /** Drift por-feature de la última ejecución de monitorización (BigQuery). */

@@ -57,11 +57,12 @@ resource "google_storage_bucket_iam_member" "api_raw_writer" {
 }
 
 # Read the compiled pipeline template (vertex_pipelines/<dataset>/training_pipeline.yaml)
-# from the model-artifacts bucket when launching a retrain from the panel
-# (POST /projects/{id}/retrain builds a PipelineJob from that GCS template).
-resource "google_storage_bucket_iam_member" "api_artifacts_reader" {
+# when launching a retrain (POST /projects/{id}/retrain), AND write uploaded model
+# artifacts to vertex_pipelines/<dataset>/uploaded/ when registering a pretrained
+# model from the panel (POST /models/{id}/upload). objectAdmin covers read + write.
+resource "google_storage_bucket_iam_member" "api_artifacts_admin" {
   bucket = module.model_artifacts_bucket.name
-  role   = "roles/storage.objectViewer"
+  role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${google_service_account.api.email}"
 }
 

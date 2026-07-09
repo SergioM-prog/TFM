@@ -80,6 +80,18 @@ module "ds_app" {
   labels                     = local.common_label
 }
 
+# Model-ready tables of user-created projects (POST /projects). One table per
+# project; the API loads the uploaded CSV here and the training pipeline reads it.
+module "ds_custom" {
+  source                     = "../../../modules/bigquery_dataset"
+  project_id                 = var.project_id
+  dataset_id                 = "custom_data"
+  location                   = local.bq_location
+  description                = "Model-ready datasets of user-created projects"
+  delete_contents_on_destroy = local.is_dev
+  labels                     = local.common_label
+}
+
 # ---- Tables ----
 
 module "tbl_matches" {
@@ -138,6 +150,18 @@ module "tbl_data_drift" {
   dataset_id          = module.ml_monitoring.dataset_id
   table_id            = "data_drift"
   schema_file         = "data_drift.json"
+  deletion_protection = !local.is_dev
+  labels              = local.common_label
+}
+
+# Training-run history written by the training pipeline (log_training_run).
+# The frontend lists per-project experiments from this table.
+module "tbl_training_runs" {
+  source              = "../../../modules/bigquery_table"
+  project_id          = var.project_id
+  dataset_id          = module.ml_monitoring.dataset_id
+  table_id            = "training_runs"
+  schema_file         = "training_runs.json"
   deletion_protection = !local.is_dev
   labels              = local.common_label
 }
