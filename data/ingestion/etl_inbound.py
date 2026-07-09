@@ -31,9 +31,11 @@ import numpy as np
 import pandas as pd
 
 from .extractors.extract_credit import extract_credit
+from .extractors.extract_generic import extract_generic
 from .extractors.extract_paysim import extract_paysim
 from .extractors.extract_telco import extract_telco
 from .transformers.transform_credit import transform_credit
+from .transformers.transform_generic import transform_generic
 from .transformers.transform_paysim import transform_paysim
 from .transformers.transform_telco import transform_telco
 from .loaders.load_inbound import load_inbound_records
@@ -47,6 +49,7 @@ TABLE_ID = os.getenv("BQ_TABLE_ID", "inbound")
 PREDICTIONS_TABLE = os.getenv("BQ_PREDICTIONS_TABLE", "predictions")
 
 # model_id -> (extractor, transformer). Both run in inference mode (no target).
+# Any id outside the 3 built-ins is a user-created project (slug) → generic passthrough.
 Extractor = Callable[..., "pd.DataFrame | None"]
 Transformer = Callable[..., pd.DataFrame]
 _MODELS: dict[str, tuple[Extractor, Transformer]] = {
@@ -54,6 +57,10 @@ _MODELS: dict[str, tuple[Extractor, Transformer]] = {
     "telco": (extract_telco, transform_telco),
     "paysim": (extract_paysim, transform_paysim),
 }
+
+
+def _pair_for(model_id: str) -> tuple[Extractor, Transformer]:
+    return _MODELS.get(model_id, (extract_generic, transform_generic))
 
 
 def _to_jsonable(value: Any) -> Any:
@@ -101,17 +108,15 @@ def main() -> None:
     source_uri = os.getenv("INBOUND_SOURCE_URI")
     batch_id = os.getenv("INBOUND_BATCH_ID") or uuid.uuid4().hex
 
-    if model_id not in _MODELS:
-        logger.error(
-            "INBOUND_MODEL_ID must be one of %s (got %r)", sorted(_MODELS), model_id
-        )
+    if not model_id:
+        logger.error("INBOUND_MODEL_ID is required")
         sys.exit(1)
     if not source_uri:
         logger.error("INBOUND_SOURCE_URI is required (gs:// URI of the uploaded CSV)")
         sys.exit(1)
 
     logger.info("Inbound ETL: model=%s batch=%s source=%s", model_id, batch_id, source_uri)
-    extract, transform = _MODELS[model_id]
+    extract, transform = _pair_for(model_id)
 
     df = extract(source_uri, for_inference=True)
     if df is None or df.empty:

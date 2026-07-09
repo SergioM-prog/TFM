@@ -120,9 +120,20 @@ resource "google_bigquery_dataset_iam_member" "training_monitoring_writer" {
 # ---- Admin panel: user management + per-model permissions ----
 
 # The API reads and writes users/permissions across the whole app_data dataset.
+# (also holds the runtime `projects` registry table, created on first use.)
 resource "google_bigquery_dataset_iam_member" "api_app_editor" {
   project    = var.project_id
   dataset_id = local.app_dataset
+  role       = "roles/bigquery.dataEditor"
+  member     = "serviceAccount:${local.api_sa_email}"
+}
+
+# User-created projects (POST /projects): the API loads uploaded CSVs into
+# custom_data.<slug> and the Datasets tab reads them back. dataEditor = read + write.
+# The training SA already has project-level dataViewer, so it can read these to train.
+resource "google_bigquery_dataset_iam_member" "api_custom_editor" {
+  project    = var.project_id
+  dataset_id = "custom_data"
   role       = "roles/bigquery.dataEditor"
   member     = "serviceAccount:${local.api_sa_email}"
 }

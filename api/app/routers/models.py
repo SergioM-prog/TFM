@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from ..authz import can_view, require_infer, require_view
 from ..config import settings
+from ..services import project_registry
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -44,17 +45,27 @@ _CATALOG = {
 }
 
 
+def _catalog() -> dict:
+    """Built-in catalog ∪ user-created projects (slug used as card id/model/project)."""
+    cat = dict(_CATALOG)
+    for slug in project_registry.custom_slugs():
+        cat[slug] = {
+            "model": slug, "project": slug,
+            "name": project_registry.label_of(slug) or slug,
+            "category": "🧪 Proyectos personalizados",
+        }
+    return cat
+
+
 def _meta(card_id: str) -> dict:
-    meta = _CATALOG.get(card_id)
+    meta = _catalog().get(card_id)
     if not meta:
         raise HTTPException(status_code=404, detail="Modelo no encontrado")
     return meta
 
 
 def _cfg(project_key: str):
-    from mlops.config.dataset_configs import CONFIGS
-
-    return CONFIGS[project_key]
+    return project_registry.get_config(project_key)
 
 
 def _fmt(v) -> str:
@@ -180,7 +191,7 @@ def _card(card_id: str) -> dict:
 @router.get("/models")
 def list_models(request: Request):
     # One card per project the caller may view (admins see all).
-    return [_card(cid) for cid, meta in _CATALOG.items()
+    return [_card(cid) for cid, meta in _catalog().items()
             if can_view(request, meta["model"])]
 
 
@@ -302,3 +313,113 @@ def promote_challenger(model_id: str, request: Request):
         }
 
     raise HTTPException(status_code=404, detail="No hay challenger disponible para promover.")
+
+
+# Bundle de artefactos que el scoring in-process espera (data/ingestion/inference.py).
+# optimal_threshold.json es opcional (el serving usa 0.5 por defecto si falta).
+_REQUIRED_ARTIFACTS = {"model.pkl", "preprocessor.pkl", "feature_names.pkl"}
+
+
+@router.post("/models/{model_id}/upload")
+def upload_pretrained(
+    model_id: str,
+    request: Request,
+    role: str = Form("challenger"),
+    archive: UploadFile = File(...),
+):
+    """Registra un modelo preentrenado (subido como .zip) en el Model Registry.
+
+    El .zip debe traer el bundle que el scoring espera: model.pkl, preprocessor.pkl,
+    feature_names.pkl (+ optimal_threshold.json opcional). Se sube a GCS y se crea
+    una nueva versión del modelo del proyecto con el alias elegido. El scoring lo
+    recoge en la siguiente subida de CSV (load_artifacts relee el champion cada vez).
+    """
+    import io
+    import json as _json
+    import zipfile
+    from datetime import datetime
+
+    meta = _meta(model_id)
+    require_infer(request, meta["model"])
+    if role not in ("champion", "challenger"):
+        raise HTTPException(status_code=400, detail="role debe ser 'champion' o 'challenger'")
+    cfg = _cfg(meta["project"])
+
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(archive.file.read()))
+    except zipfile.BadZipFile:
+        raise HTTPException(status_code=400, detail="El archivo debe ser un .zip con el bundle del modelo")
+
+    # basename → ruta interna (soporta zips con carpeta raíz).
+    by_base = {n.split("/")[-1]: n for n in zf.namelist() if not n.endswith("/")}
+    missing = _REQUIRED_ARTIFACTS - by_base.keys()
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Faltan ficheros en el .zip: {sorted(missing)}. "
+                   f"Debe contener {sorted(_REQUIRED_ARTIFACTS)} (+ optimal_threshold.json opcional).",
+        )
+
+    try:
+        thr = _json.loads(zf.read(by_base["optimal_threshold.json"]))["lgbm"]
+    except Exception:  # noqa: BLE001 - ausente o malformado → contrato de serving usa 0.5
+        thr = 0.5
+
+    # 1) Subir el bundle a un directorio gs:// bajo el pipeline root del proyecto.
+    root = settings.pipeline_root()  # gs://BUCKET/vertex_pipelines
+    bucket_name = root.split("/")[2]
+    base_prefix = "/".join(root.split("/")[3:])
+    ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    dest_prefix = f"{base_prefix}/{cfg.name}/uploaded/{ts}"
+    artifact_uri = f"gs://{bucket_name}/{dest_prefix}"
+
+    from google.cloud import aiplatform, storage
+
+    bucket = storage.Client(project=settings.project_id).bucket(bucket_name)
+    for base in _REQUIRED_ARTIFACTS | {"optimal_threshold.json"}:
+        if base in by_base:
+            bucket.blob(f"{dest_prefix}/{base}").upload_from_string(zf.read(by_base[base]))
+
+    # 2) Registrar como nueva versión del modelo del proyecto (mismo linaje = mismo display_name).
+    aiplatform.init(project=settings.project_id, location=settings.region, staging_bucket=root)
+    existing = aiplatform.Model.list(
+        filter=f'display_name="{cfg.model_display_name}"',
+        project=settings.project_id, location=settings.region,
+    )
+    parent = None
+    if existing:
+        champ = next((m for m in existing if "champion" in (m.version_aliases or [])), None)
+        parent = (champ or existing[0]).resource_name.split("@")[0]
+
+    try:
+        model = aiplatform.Model.upload(
+            display_name=cfg.model_display_name,
+            parent_model=parent,
+            artifact_uri=artifact_uri,
+            serving_container_image_uri=cfg.serving_container,
+            serving_container_environment_variables={"OPTIMAL_THRESHOLD": str(thr)},
+            labels={"source": "uploaded"},
+            sync=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Error registrando el modelo en Vertex: {exc}")
+
+    # 3) Alias. Para 'champion' se mueve el alias desde la versión anterior (como /promote).
+    registry = model.versioning_registry
+    if role == "champion":
+        old = next((v for v in registry.list_versions()
+                    if "champion" in (v.version_aliases or []) and v.version_id != model.version_id), None)
+        if old:
+            registry.remove_version_aliases(target_aliases=["champion"], version=old.version_id)
+        registry.add_version_aliases(new_aliases=["champion"], version=model.version_id)
+    else:
+        registry.add_version_aliases(new_aliases=["challenger"], version=model.version_id)
+
+    return {
+        "status": "registered",
+        "model_id": model_id,
+        "version": model.version_id,
+        "role": role,
+        "artifact_uri": artifact_uri,
+        "note": "El scoring cargará este artefacto en la próxima subida de CSV.",
+    }

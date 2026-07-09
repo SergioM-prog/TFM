@@ -68,6 +68,11 @@ class Settings:
     user_permissions_table: str = os.getenv(
         "BQ_USER_PERMISSIONS_TABLE", "user_model_permissions"
     )
+    # Runtime registry of user-created projects (id, label, config_json).
+    projects_table: str = os.getenv("BQ_PROJECTS_TABLE", "projects")
+    # Dataset holding the model-ready tables of user-created projects (one table
+    # per project). Pre-created by Terraform; the API loads uploaded CSVs here.
+    custom_dataset: str = os.getenv("BQ_CUSTOM_DATASET", "custom_data")
     # Firebase Web API key, used to trigger the native password-reset email that
     # invites a new user to set their password (Identity Toolkit sendOobCode).
     firebase_api_key: str = os.getenv("FIREBASE_API_KEY", "")

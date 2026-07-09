@@ -14,19 +14,24 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from functools import lru_cache
 from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
+from ..auth import require_admin
 from ..config import settings
+from ..services import project_registry
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Metadatos de presentación por proyecto; la config técnica (tabla BQ, umbrales,
-# hiperparámetros) vive en mlops.config.dataset_configs.CONFIGS.
+# Metadatos de presentación de los 3 proyectos built-in; la config técnica (tabla
+# BQ, umbrales, hiperparámetros) vive en mlops.config.dataset_configs.CONFIGS. Los
+# proyectos creados en runtime no están aquí: su label/model_id salen del registro
+# (project_registry), donde el slug ES el model_id.
 _PROJECT_META = {
     "impago_credito": {"label": "Impagos · Riesgo de Crédito", "upload_model_id": "credit"},
     "telco_churn":    {"label": "Telco · Churn",               "upload_model_id": "telco"},
@@ -35,11 +40,21 @@ _PROJECT_META = {
 
 
 def _cfg(project_id: str):
-    from mlops.config.dataset_configs import CONFIGS
+    return project_registry.get_config(project_id)
 
-    if project_id not in CONFIGS or project_id not in _PROJECT_META:
-        raise HTTPException(status_code=404, detail="Proyecto no encontrado")
-    return CONFIGS[project_id]
+
+def _label(project_id: str) -> str:
+    if project_id in _PROJECT_META:
+        return _PROJECT_META[project_id]["label"]
+    return project_registry.label_of(project_id) or project_id
+
+
+def _upload_model_id(project_id: str) -> str:
+    """Model id used for permissions/inbound. Built-ins map to credit/telco/paysim;
+    custom projects use the slug itself."""
+    if project_id in _PROJECT_META:
+        return _PROJECT_META[project_id]["upload_model_id"]
+    return project_id
 
 
 @lru_cache(maxsize=1)
@@ -75,17 +90,15 @@ def _iso(v):
 
 @router.get("/projects")
 def list_projects():
-    from mlops.config.dataset_configs import CONFIGS
-
     return [{
         "id": name,
-        "label": _PROJECT_META[name]["label"],
+        "label": _label(name),
         "model_display_name": cfg.model_display_name,
         "bq_table": f"{cfg.bq_dataset}.{cfg.bq_table}",
         "target_col": cfg.target_col,
         "drift_share_threshold": cfg.drift.drift_share_threshold,
         "min_auc_threshold": cfg.min_auc_threshold,
-    } for name, cfg in CONFIGS.items() if name in _PROJECT_META]
+    } for name, cfg in project_registry.all_configs().items()]
 
 
 # ---------------------------------------------------------------------------
@@ -163,13 +176,13 @@ def project_overview(project_id: str):
                MAX(uploaded_at)         AS last_uploaded_at
         FROM `{settings.project_id}.{settings.inbound_dataset}.{settings.inbound_table}`
         WHERE model_id = @model
-    """, model=_PROJECT_META[project_id]["upload_model_id"])
+    """, model=_upload_model_id(project_id))
     inb = inbound[0] if inbound else {}
 
     latest_drift = drift_runs[0] if drift_runs else None
     return {
         "project": project_id,
-        "label": _PROJECT_META[project_id]["label"],
+        "label": _label(project_id),
         "drift": {
             "available": latest_drift is not None,
             "latest": latest_drift,
@@ -456,3 +469,150 @@ def project_retrain(project_id: str, opts: Optional[RetrainOptions] = None):
     opts = opts or RetrainOptions()
     cfg = _apply_overrides(_cfg(project_id), opts)
     return submit_retrain(cfg, auto_promote=opts.auto_promote)
+
+
+# ---------------------------------------------------------------------------
+# Crear proyecto nuevo (subir dataset → tabla model-ready → registro)
+# ---------------------------------------------------------------------------
+
+_SLUG_RE = re.compile(r"[^a-z0-9_]+")
+
+
+def _slugify(name: str) -> str:
+    return _SLUG_RE.sub("_", (name or "").strip().lower()).strip("_")
+
+
+def _safe_col(c: str) -> str:
+    """A BigQuery-valid column name."""
+    s = re.sub(r"[^0-9A-Za-z_]", "_", str(c)).strip("_") or "col"
+    return f"c_{s}" if s[0].isdigit() else s
+
+
+def _safe_columns(cols) -> list[str]:
+    out: list[str] = []
+    used: set[str] = set()
+    for c in cols:
+        base = _safe_col(c)
+        s, i = base, 1
+        while s in used:
+            s, i = f"{base}_{i}", i + 1
+        used.add(s)
+        out.append(s)
+    return out
+
+
+def _copy_pipeline_templates(slug: str) -> None:
+    """Copy the compiled (dataset-agnostic) training+monitoring templates from a
+    built-in project's prefix to the new project's prefix. No kfp needed — the YAML
+    is agnostic and only the parameter_values differ (see publish_templates.py)."""
+    from google.cloud import storage
+    from mlops.config.dataset_configs import CONFIGS
+
+    root = settings.pipeline_root()  # gs://BUCKET/vertex_pipelines
+    bucket_name = root.split("/")[2]
+    prefix = "/".join(root.split("/")[3:])
+    src_name = next(iter(CONFIGS))
+
+    bucket = storage.Client(project=settings.project_id).bucket(bucket_name)
+    for fname in ("training_pipeline.yaml", "compiled_pipeline.yaml"):
+        src = bucket.blob(f"{prefix}/{src_name}/{fname}")
+        if not src.exists():
+            raise HTTPException(
+                status_code=500,
+                detail=f"No se encontró el template {fname} en gs://{bucket_name}/{prefix}/{src_name}/",
+            )
+        bucket.copy_blob(src, bucket, f"{prefix}/{slug}/{fname}")
+
+
+@router.post("/projects")
+def create_project(
+    request: Request,
+    name: str = Form(...),
+    target_col: str = Form(...),
+    cat_cols: str = Form("[]"),          # lista JSON de columnas categóricas
+    dataset: UploadFile = File(...),     # CSV model-ready (o razonablemente limpio)
+):
+    """Crea un proyecto nuevo: carga el CSV como tabla model-ready en BigQuery,
+    copia los templates de pipeline y registra la config. NO entrena (el usuario
+    lanza el reentrenamiento después). Passthrough: sin feature engineering a medida."""
+    import io
+
+    import pandas as pd
+
+    created_by = require_admin(request)
+    slug = _slugify(name)
+    if not slug:
+        raise HTTPException(status_code=400, detail="Nombre de proyecto inválido")
+    if project_registry.exists(slug):
+        raise HTTPException(status_code=409, detail=f"El proyecto {slug!r} ya existe")
+
+    raw = dataset.file.read()
+    if len(raw) > settings.max_upload_mb * 1024 * 1024:
+        raise HTTPException(status_code=413, detail=f"El CSV supera {settings.max_upload_mb} MB")
+    try:
+        df = pd.read_csv(io.BytesIO(raw))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=f"No se pudo leer el CSV: {exc}")
+    if df.empty:
+        raise HTTPException(status_code=400, detail="El CSV no tiene filas")
+
+    # Sanear nombres de columnas a nombres válidos de BigQuery y remapear la
+    # selección del usuario (target/categóricas) a los nombres saneados.
+    orig_cols = list(df.columns)
+    mapping = dict(zip(orig_cols, _safe_columns(orig_cols)))
+    df.columns = [mapping[c] for c in orig_cols]
+
+    target_safe = mapping.get(target_col)
+    if target_safe is None:
+        raise HTTPException(status_code=400, detail=f"La columna target {target_col!r} no está en el CSV")
+
+    try:
+        cats_in = json.loads(cat_cols) or []
+    except (TypeError, ValueError):
+        cats_in = []
+    if cats_in:
+        cats_safe = [mapping[c] for c in cats_in if c in mapping and c != target_col]
+    else:  # autodetección: columnas de texto (excluida la target)
+        cats_safe = [c for c in df.columns if c != target_safe and df[c].dtype == object]
+
+    # 1) Cargar la tabla model-ready en el dataset de proyectos custom.
+    from google.cloud import bigquery
+
+    table_id = f"{settings.project_id}.{settings.custom_dataset}.{slug}"
+    client = bigquery.Client(project=settings.project_id)
+    try:
+        client.load_table_from_dataframe(
+            df, table_id,
+            job_config=bigquery.LoadJobConfig(write_disposition="WRITE_TRUNCATE"),
+        ).result()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Error cargando la tabla en BigQuery: {exc}")
+
+    # 2) Config del proyecto (un único slug para todo).
+    from mlops.config.dataset_configs import DatasetPipelineConfig
+
+    cfg = DatasetPipelineConfig(
+        name=slug,
+        bq_dataset=settings.custom_dataset,
+        bq_table=slug,
+        target_col=target_safe,
+        cat_cols=cats_safe,
+        model_display_name=f"{slug}-lgbm",
+    )
+
+    # 3) Templates de pipeline en el prefijo del proyecto nuevo.
+    _copy_pipeline_templates(slug)
+
+    # 4) Registrar.
+    project_registry.register_project(slug, name.strip(), cfg, created_by)
+
+    return {
+        "status": "created",
+        "id": slug,
+        "label": name.strip(),
+        "bq_table": f"{settings.custom_dataset}.{slug}",
+        "n_rows": int(len(df)),
+        "target_col": target_safe,
+        "cat_cols": cats_safe,
+        "note": "Proyecto creado. Lanza un reentrenamiento para generar el primer modelo.",
+    }

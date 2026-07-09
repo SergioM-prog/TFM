@@ -36,6 +36,12 @@ MODEL_DISPLAY_NAMES = {
 SCORABLE_MODELS = set(MODEL_DISPLAY_NAMES)
 
 
+def display_name_for(model_id: str) -> str:
+    """Registry display name for a model id. Built-ins map explicitly; user-created
+    projects (slug) use the convention ``{slug}-lgbm`` (see register_model_to_registry)."""
+    return MODEL_DISPLAY_NAMES.get(model_id) or f"{model_id}-lgbm"
+
+
 def _download_champion_from_registry(display_name: str) -> Path | None:
     """Download the champion artifacts from Vertex AI to a temp dir."""
     from google.cloud import aiplatform, storage
@@ -89,7 +95,7 @@ def load_artifacts(model_id: str):
         threshold = json.loads((artifacts / "umbrales_optimos.json").read_text())["lgbm"]
         source = "local"
     else:
-        tmp = _download_champion_from_registry(MODEL_DISPLAY_NAMES[model_id])
+        tmp = _download_champion_from_registry(display_name_for(model_id))
         if not tmp or not (tmp / "model.pkl").exists() or not (tmp / "preprocessor.pkl").exists():
             raise RuntimeError(f"No champion available in the Model Registry for {model_id!r}")
         model = joblib.load(tmp / "model.pkl")
@@ -140,13 +146,16 @@ def score_dataframe(transformed, *, batch_id: str, model_id: str) -> list[dict[s
 
     Returns an empty list for unknown model ids or models without a champion.
     """
-    if model_id not in SCORABLE_MODELS:
-        logger.info("Model %r not scorable (unknown model id); skipping inference", model_id)
-        return []
-
     import numpy as np
 
-    model, preprocessor, threshold, source, all_features = load_artifacts(model_id)
+    # Built-ins always have a champion; a custom project (slug) is scorable once it
+    # has been trained ({slug}-lgbm champion). If none yet, skip gracefully so the
+    # inbound rows still load (the caller isolates this in its own try/except).
+    try:
+        model, preprocessor, threshold, source, all_features = load_artifacts(model_id)
+    except (RuntimeError, KeyError) as exc:
+        logger.info("No champion available for %r (%s); skipping inference", model_id, exc)
+        return []
 
     missing = [c for c in all_features if c not in transformed.columns]
     if missing:

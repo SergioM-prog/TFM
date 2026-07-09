@@ -80,6 +80,18 @@ module "ds_app" {
   labels                     = local.common_label
 }
 
+# Model-ready tables of user-created projects (POST /projects). One table per
+# project; the API loads the uploaded CSV here and the training pipeline reads it.
+module "ds_custom" {
+  source                     = "../../../modules/bigquery_dataset"
+  project_id                 = var.project_id
+  dataset_id                 = "custom_data"
+  location                   = local.bq_location
+  description                = "Model-ready datasets of user-created projects"
+  delete_contents_on_destroy = local.is_dev
+  labels                     = local.common_label
+}
+
 # ---- Tables ----
 
 module "tbl_matches" {
